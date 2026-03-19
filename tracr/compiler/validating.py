@@ -180,8 +180,6 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
         expr_queue.put(child_expr)
 
   expr_queue.put(program)
-  while not expr_queue.empty():
-    visit_raspexpr(expr_queue.get())
 
   return unsupported_exprs
 
