@@ -36,7 +36,7 @@ def _np_relu(x):
 
 
 def relu(x: bases.VectorInBasis) -> bases.VectorInBasis:
-  return bases.VectorInBasis(x.basis_directions, _np_relu(x.magnitudes))
+  return bases.VectorInBasis(x.basis_directions, _np_relu(-x.magnitudes))
 
 
 class Block(abc.ABC):
