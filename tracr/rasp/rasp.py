@@ -412,7 +412,7 @@ class Full(SOp):
 
   @property
   def children(self) -> Sequence[RASPExpr]:
-    return []
+    return [self.fill]
 
 
 def sop_not(sop: SOp) -> SOp:
