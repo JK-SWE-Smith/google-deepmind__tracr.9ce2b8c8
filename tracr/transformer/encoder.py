@@ -63,73 +63,85 @@ class NumericalEncoder(Encoder):
 
 
 class CategoricalEncoder(Encoder):
-  """Encodes categorical variables with a fixed vocabulary."""
+    """Encodes categorical variables with a fixed vocabulary."""
 
-  def __init__(
-      self,
-      basis: Sequence[bases.BasisDirection],
-      enforce_bos: bool = False,
-      bos_token: Optional[str] = None,
-      pad_token: Optional[str] = None,
-      max_seq_len: Optional[int] = None,
-  ):
-    """Initialises. If enforce_bos is set, ensures inputs start with it."""
-    if enforce_bos and not bos_token:
-      raise ValueError("BOS token must be specified if enforcing BOS.")
+    def __init__(self, basis: Sequence[bases.BasisDirection], enforce_bos:
+        bool=False, bos_token: Optional[str]=None, pad_token: Optional[str]
+        =None, max_seq_len: Optional[int]=None):
+        """Initialises. If enforce_bos is set, ensures inputs start with it."""
+        self._basis = list(basis)
+        self._enforce_bos = enforce_bos
+        self._bos_token = bos_token
+        self._pad_token = pad_token
+        self._max_seq_len = max_seq_len
 
-    self.encoding_map = {}
-    for i, direction in enumerate(basis):
-      val = direction.value
-      self.encoding_map[val] = i
+        # Build vocabulary: basis values first, then bos_token and pad_token
+        self._value_to_index = {}
+        for i, direction in enumerate(self._basis):
+            self._value_to_index[direction] = i
 
-    if bos_token and bos_token not in self.encoding_map:
-      raise ValueError("BOS token missing in encoding.")
+        # Add special tokens to vocabulary
+        self._bos_encoding = None
+        self._pad_encoding = None
 
-    if pad_token and pad_token not in self.encoding_map:
-      raise ValueError("PAD token missing in encoding.")
+        if bos_token is not None:
+            self._bos_encoding = len(self._value_to_index)
+            self._value_to_index[bos_token] = self._bos_encoding
 
-    self.enforce_bos = enforce_bos
-    self._bos_token = bos_token
-    self._pad_token = pad_token
-    self._max_seq_len = max_seq_len
+        if pad_token is not None:
+            self._pad_encoding = len(self._value_to_index)
+            self._value_to_index[pad_token] = self._pad_encoding
 
-  def encode(self, inputs: List[bases.Value]) -> List[int]:
-    if self.enforce_bos and inputs[0] != self.bos_token:
-      raise ValueError("First input token must be BOS token. "
-                       f"Should be '{self.bos_token}', but was '{inputs[0]}'.")
-    if missing := set(inputs) - set(self.encoding_map.keys()):
-      raise ValueError(f"Inputs {missing} not found in encoding ",
-                       self.encoding_map.keys())
-    if self._max_seq_len is not None and len(inputs) > self._max_seq_len:
-      raise ValueError(f"inputs={inputs} are longer than the maximum "
-                       f"sequence length {self._max_seq_len}")
+    def encode(self, inputs: List[bases.Value]) -> List[int]:
+        """Encodes a list of tokens into integer encodings."""
+        # Handle enforce_bos: prepend bos_token if needed
+        if self._enforce_bos and self._bos_token is not None:
+            if not inputs or inputs[0] != self._bos_token:
+                inputs = [self._bos_token] + list(inputs)
 
-    return [self.encoding_map[x] for x in inputs]
+        # Truncate if max_seq_len is set
+        if self._max_seq_len is not None:
+            inputs = inputs[:self._max_seq_len]
 
-  def decode(self, encodings: List[int]) -> List[bases.Value]:
-    """Recover the tokens that corresponds to `ids`. Inverse of __call__."""
-    decoding_map = {val: key for key, val in self.encoding_map.items()}
-    if missing := set(encodings) - set(decoding_map.keys()):
-      raise ValueError(f"Inputs {missing} not found in decoding map ",
-                       decoding_map.keys())
-    return [decoding_map[x] for x in encodings]
+        # Map each value to its index
+        return [self._value_to_index[val] for val in inputs]
 
-  @property
-  def vocab_size(self) -> int:
-    return len(self.encoding_map)
+    def decode(self, encodings: List[int]) -> List[bases.Value]:
+        """Recover the tokens that corresponds to `ids`. Inverse of __call__."""
+        # Build reverse mapping
+        index_to_value = {v: k for k, v in self._value_to_index.items()}
 
-  @property
-  def bos_token(self) -> Optional[str]:
-    return self._bos_token
+        # Map each index back to its value
+        result = []
+        for idx in encodings:
+            if idx in index_to_value:
+                result.append(index_to_value[idx])
+            else:
+                # Handle unknown indices - could raise error or return None
+                result.append(None)
+        return result
 
-  @property
-  def pad_token(self) -> Optional[str]:
-    return self._pad_token
+    @property
+    def vocab_size(self) -> int:
+        """Returns the size of the vocabulary."""
+        return len(self._value_to_index)
 
-  @property
-  def bos_encoding(self) -> Optional[int]:
-    return None if self.bos_token is None else self.encoding_map[self.bos_token]
+    @property
+    def bos_token(self) -> Optional[str]:
+        """Returns the beginning-of-sequence token."""
+        return self._bos_token
 
-  @property
-  def pad_encoding(self) -> Optional[int]:
-    return None if self.pad_token is None else self.encoding_map[self.pad_token]
+    @property
+    def pad_token(self) -> Optional[str]:
+        """Returns the padding token."""
+        return self._pad_token
+
+    @property
+    def bos_encoding(self) -> Optional[int]:
+        """Returns the encoding for the beginning-of-sequence token."""
+        return self._bos_encoding
+
+    @property
+    def pad_encoding(self) -> Optional[int]:
+        """Returns the encoding for the padding token."""
+        return self._pad_encoding
