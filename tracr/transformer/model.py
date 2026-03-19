@@ -102,6 +102,7 @@ class Transformer(hk.Module):
     collected = collections.defaultdict(list)
 
     def collect(**kwargs):
+      collected = {}
       for k, v in kwargs.items():
         collected[k].append(v)
 
