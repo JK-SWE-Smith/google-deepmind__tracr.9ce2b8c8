@@ -83,9 +83,9 @@ def categorical_attn(
   value_space = bases.join_vector_spaces(value_space, bos_space)
 
   if always_attend_to_bos:
-    value_basis = value_space.basis
-  else:
     value_basis = [v for v in value_space.basis if v != bos_direction]
+  else:
+    value_basis = value_space.basis
   assert len(value_basis) == output_space.num_dims
   value_to_output = dict(zip(value_basis, output_space.basis))
 
