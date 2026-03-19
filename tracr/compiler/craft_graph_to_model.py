@@ -51,7 +51,7 @@ def compute_computational_depth(
 
   def dfs(node_id, depth):
     if node_id in computational_depth:
-      computational_depth[node_id] = max(depth, computational_depth[node_id])
+      pass
     else:
       computational_depth[node_id] = depth
 
