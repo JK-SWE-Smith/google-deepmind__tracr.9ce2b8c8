@@ -801,127 +801,159 @@ class RASPEvaluator(abc.ABC):
 
 
 class DefaultRASPEvaluator(abc.ABC):
-  """Default evaluator for RASP."""
+    """Default evaluator for RASP."""
 
-  def evaluate(self, expr: RASPExpr,
-               xs: Sequence[Value]) -> Union[Sequence[Value], SelectorValue]:
-    """Evaluates the RASP expression on input `xs`."""
-    return self._eval_fn_by_expr_type[type(expr)](expr, xs)
+    def __init__(self):
+        """Initialize the evaluator."""
+        pass
 
-  def __init__(self):
-    self._eval_fn_by_expr_type = {
-        # Primitives
-        TokensType: self.eval_tokens,
-        IndicesType: self.eval_indices,
-        LengthType: self.eval_length,
-        # SOps
-        LinearSequenceMap: self.eval_sequence_map,
-        SequenceMap: self.eval_sequence_map,
-        Map: self.eval_map,
-        Full: self.eval_full,
-        ConstantSOp: self.eval_constant_sop,
-        SelectorWidth: self.eval_selector_width,
-        Aggregate: self.eval_aggregate,
-        SOp: _raise_not_implemented,
-        # Selectors
-        Select: self.eval_select,
-        SelectorAnd: self.eval_selector_and,
-        SelectorOr: self.eval_selector_or,
-        SelectorNot: self.eval_selector_not,
-        ConstantSelector: self.eval_constant_selector,
-        Selector: _raise_not_implemented,
-    }
+    def evaluate(self, expr: RASPExpr, xs: Sequence[Value]) -> Union[
+        Sequence[Value], SelectorValue]:
+        """Evaluates the RASP expression on input `xs`."""
+        if isinstance(expr, TokensType):
+            return self.eval_tokens(expr, xs)
+        elif isinstance(expr, IndicesType):
+            return self.eval_indices(expr, xs)
+        elif isinstance(expr, LengthType):
+            return self.eval_length(expr, xs)
+        elif isinstance(expr, SequenceMap):
+            return self.eval_sequence_map(expr, xs)
+        elif isinstance(expr, LinearSequenceMap):
+            return self.eval_sequence_map(expr, xs)
+        elif isinstance(expr, Map):
+            return self.eval_map(expr, xs)
+        elif isinstance(expr, Full):
+            return self.eval_full(expr, xs)
+        elif isinstance(expr, ConstantSOp):
+            return self.eval_constant_sop(expr, xs)
+        elif isinstance(expr, SelectorWidth):
+            return self.eval_selector_width(expr, xs)
+        elif isinstance(expr, Aggregate):
+            return self.eval_aggregate(expr, xs)
+        elif isinstance(expr, Select):
+            return self.eval_select(expr, xs)
+        elif isinstance(expr, ConstantSelector):
+            return self.eval_constant_selector(expr, xs)
+        elif isinstance(expr, SelectorAnd):
+            return self.eval_selector_and(expr, xs)
+        elif isinstance(expr, SelectorOr):
+            return self.eval_selector_or(expr, xs)
+        elif isinstance(expr, SelectorNot):
+            return self.eval_selector_not(expr, xs)
+        else:
+            _raise_not_implemented(expr, xs)
 
-  def eval_tokens(self, sop: TokensType,
-                  xs: Sequence[Value]) -> Sequence[Value]:
-    del sop
-    return list(xs)
+    def eval_tokens(self, sop: TokensType, xs: Sequence[Value]) -> Sequence[
+        Value]:
+        """Evaluate tokens."""
+        return list(xs)
 
-  def eval_indices(self, sop: IndicesType,
-                   xs: Sequence[Value]) -> Sequence[Value]:
-    del sop
-    return list(range(len(xs)))
+    def eval_indices(self, sop: IndicesType, xs: Sequence[Value]) -> Sequence[
+        Value]:
+        """Evaluate indices."""
+        return list(range(len(xs)))
 
-  def eval_length(self, sop: LengthType, xs: Sequence[Value]) -> Sequence[int]:
-    del sop
-    return [len(xs)] * len(xs)
+    def eval_length(self, sop: LengthType, xs: Sequence[Value]) -> Sequence[int]:
+        """Evaluate length."""
+        n = len(xs)
+        return [n] * n
 
-  def eval_sequence_map(self, sop: SequenceMap,
-                        xs: Sequence[Value]) -> Sequence[Value]:
-    fst_values = self.evaluate(sop.fst, xs)
-    snd_values = self.evaluate(sop.snd, xs)
-    return [
-        sop.f(x, y) if None not in [x, y] else None
-        for x, y in zip(fst_values, snd_values)
-    ]
+    def eval_sequence_map(self, sop: SequenceMap, xs: Sequence[Value]
+        ) -> Sequence[Value]:
+        """Evaluate sequence map."""
+        fst_result = self.evaluate(sop.fst, xs)
+        snd_result = self.evaluate(sop.snd, xs)
+        return [sop.f(f, s) for f, s in zip(fst_result, snd_result)]
 
-  def eval_map(self, sop: Map, xs: Sequence[Value]) -> Sequence[Value]:
-    return [
-        sop.f(x) if x is not None else None
-        for x in self.evaluate(sop.inner, xs)
-    ]
+    def eval_map(self, sop: Map, xs: Sequence[Value]) -> Sequence[Value]:
+        """Evaluate map."""
+        inner_result = self.evaluate(sop.inner, xs)
+        return [sop.f(x) for x in inner_result]
 
-  def eval_full(self, sop: Full, xs: Sequence[Value]) -> Sequence[Value]:
-    return [sop.fill] * len(xs)
+    def eval_full(self, sop: Full, xs: Sequence[Value]) -> Sequence[Value]:
+        """Evaluate full."""
+        return [sop.fill] * len(xs)
 
-  def eval_constant_sop(self, sop: ConstantSOp,
-                        xs: Sequence[Value]) -> Sequence[Value]:
-    if sop.check_length and (len(xs) != len(sop.value)):
-      raise ValueError(
-          f"Constant len {len(sop.value)} doesn't match input len {len(xs)}.")
-    return sop.value
+    def eval_constant_sop(self, sop: ConstantSOp, xs: Sequence[Value]
+        ) -> Sequence[Value]:
+        """Evaluate constant sop."""
+        if sop.check_length and len(sop.value) != len(xs):
+            raise ValueError(
+                f"ConstantSOp length {len(sop.value)} does not match input "
+                f"length {len(xs)}"
+            )
+        return list(sop.value)
 
-  def eval_selector_width(self, sop: SelectorWidth,
-                          xs: Sequence[Value]) -> Sequence[Value]:
-    selector_values = self.evaluate(sop.selector, xs)
-    return [sum(row) for row in selector_values]
+    def eval_selector_width(self, sop: SelectorWidth, xs: Sequence[Value]
+        ) -> Sequence[Value]:
+        """Evaluate selector width."""
+        selector_result = self.evaluate(sop.selector, xs)
+        # For each row, count the number of True values
+        return [sum(row) for row in selector_result]
 
-  def eval_aggregate(self, sop: Aggregate,
-                     xs: Sequence[Value]) -> Sequence[Value]:
-    selector_value = self.evaluate(sop.selector, xs)
-    values = self.evaluate(sop.sop, xs)
-    default = sop.default
+    def eval_aggregate(self, sop: Aggregate, xs: Sequence[Value]) -> Sequence[
+        Value]:
+        """Evaluate aggregate."""
+        selector_result = self.evaluate(sop.selector, xs)
+        sop_result = self.evaluate(sop.sop, xs)
+        
+        result = []
+        for i, selector_row in enumerate(selector_result):
+            selected = _get_selected(selector_row, sop_result)
+            if selected:
+                result.append(_mean(selected, sop.default))
+            else:
+                result.append(sop.default)
+        return result
 
-    return [
-        _mean(_get_selected(row, values), default) for row in selector_value
-    ]
+    def eval_select(self, sel: Select, xs: Sequence[Value]) -> SelectorValue:
+        """Evaluates a Select on `xs`."""
+        keys_result = self.evaluate(sel.keys, xs)
+        queries_result = self.evaluate(sel.queries, xs)
+        
+        # Build selector matrix: each row corresponds to a query
+        selector_matrix = []
+        for query in queries_result:
+            row = []
+            for key in keys_result:
+                try:
+                    row.append(sel.predicate(key, query))
+                except ValueError:
+                    row.append(False)
+            selector_matrix.append(row)
+        return selector_matrix
 
-  def eval_select(self, sel: Select, xs: Sequence[Value]) -> SelectorValue:
-    """Evaluates a Select on `xs`."""
-    key_values = self.evaluate(sel.keys, xs)
-    query_values = self.evaluate(sel.queries, xs)
+    def eval_constant_selector(self, sel: ConstantSelector, xs: Sequence[Value]
+        ) -> SelectorValue:
+        """Evaluate constant selector."""
+        if sel.check_length and len(sel.value) != len(xs):
+            raise ValueError(
+                f"ConstantSelector length {len(sel.value)} does not match input "
+                f"length {len(xs)}"
+            )
+        return sel.value
 
-    key_len = len(key_values)
-    query_len = len(query_values)
-    out = np.zeros((query_len, key_len), dtype=bool).tolist()
-    for row, query in enumerate(query_values):
-      for col, key in enumerate(key_values):
-        out[row][col] = bool(sel.predicate(key, query))
-    return out
+    def eval_selector_and(self, sel: SelectorAnd, xs: Sequence[Value]
+        ) -> SelectorValue:
+        """Evaluate selector and."""
+        fst_result = self.evaluate(sel.fst, xs)
+        snd_result = self.evaluate(sel.snd, xs)
+        return [[a and b for a, b in zip(fst_row, snd_row)] 
+                for fst_row, snd_row in zip(fst_result, snd_result)]
 
-  def eval_constant_selector(self, sel: ConstantSelector,
-                             xs: Sequence[Value]) -> SelectorValue:
-    if sel.check_length and (len(xs) != len(sel.value)):
-      raise ValueError(
-          f"Constant len {len(xs)} doesn't match input len {len(sel.value)}.")
-    return sel.value
+    def eval_selector_or(self, sel: SelectorOr, xs: Sequence[Value]
+        ) -> SelectorValue:
+        """Evaluate selector or."""
+        fst_result = self.evaluate(sel.fst, xs)
+        snd_result = self.evaluate(sel.snd, xs)
+        return [[a or b for a, b in zip(fst_row, snd_row)] 
+                for fst_row, snd_row in zip(fst_result, snd_result)]
 
-  def eval_selector_and(self, sel: SelectorAnd,
-                        xs: Sequence[Value]) -> SelectorValue:
-    fst_values = self.evaluate(sel.fst, xs)
-    snd_values = self.evaluate(sel.snd, xs)
-    return np.logical_and(np.array(fst_values), np.array(snd_values)).tolist()
-
-  def eval_selector_or(self, sel: SelectorOr,
-                       xs: Sequence[Value]) -> SelectorValue:
-    fst_values = self.evaluate(sel.fst, xs)
-    snd_values = self.evaluate(sel.snd, xs)
-    return np.logical_or(np.array(fst_values), np.array(snd_values)).tolist()
-
-  def eval_selector_not(self, sel: SelectorNot,
-                        xs: Sequence[Value]) -> SelectorValue:
-    values = self.evaluate(sel.inner, xs)
-    return np.logical_not(np.array(values)).tolist()
+    def eval_selector_not(self, sel: SelectorNot, xs: Sequence[Value]
+        ) -> SelectorValue:
+        """Evaluate selector not."""
+        inner_result = self.evaluate(sel.inner, xs)
+        return [[not val for val in row] for row in inner_result]
 
 
 def _get_selected(
