@@ -137,8 +137,14 @@ class MultiAttentionHead(Block):
       else:
         raise NotImplementedError()
 
-  def as_multi(self) -> "MultiAttentionHead":
-    return self
+def as_multi(self) ->'MultiAttentionHead':
+    """Converts an AttentionHead or MultiAttentionHead to a MultiAttentionHead."""
+    if isinstance(self, MultiAttentionHead):
+        return self
+    elif isinstance(self, AttentionHead):
+        return MultiAttentionHead([self])
+    else:
+        raise NotImplementedError(f"Cannot convert {type(self)} to MultiAttentionHead")
 
 
 @dataclasses.dataclass
