@@ -79,9 +79,6 @@ def map_categorical_to_numerical_mlp(
       return operation(direction.value) * out_vec
     return output_space.null_vector()
 
-  first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
-                                                   operation_fn)
-
   second_layer = vectorspace_fns.project(output_space, output_space)
 
   return transformers.MLP(first_layer, second_layer)
@@ -131,8 +128,7 @@ def sequence_map_categorical_mlp(
 
   hidden_dir = []
   for dir1 in input1_space.basis:
-    for dir2 in input2_space.basis:
-      hidden_dir.append(to_hidden(dir1, dir2))
+    pass
   hidden_space = bases.VectorSpaceWithBasis(hidden_dir)
 
   def logical_and(direction):
