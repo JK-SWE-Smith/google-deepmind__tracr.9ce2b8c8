@@ -513,7 +513,7 @@ class Select(Selector):
 
   @property
   def children(self) -> Sequence[RASPExpr]:
-    return [self.keys, self.queries]
+    return [self.keys, self.queries, self.predicate]
 
 
 class ConstantSelector(Selector):
