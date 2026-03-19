@@ -269,10 +269,10 @@ class SOp(RASPExpr):
       return SequenceMap(lambda x, y: x and y, other, self)
     return Map(lambda x: other and x, self)
 
-  def __ror__(self, other: Union["SOp", NumericValue]) -> "SOp":
-    """other | self."""
+def __or__(self, other: Union["SOp", NumericValue]) -> "SOp":
+    """self | other."""
     if isinstance(other, SOp):
-      return SequenceMap(lambda x, y: x or y, other, self)
+      return SequenceMap(lambda x, y: x or y, self, other)
     return Map(lambda x: x or other, self)
 
 
