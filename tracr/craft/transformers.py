@@ -90,7 +90,7 @@ class AttentionHead(Block):
       attn_matrix = attn_matrix + mask
 
     attn_weights = _np_softmax(attn_matrix)  # seq_len_from, seq_len_to
-    values = self.w_ov_residual(x).magnitudes  # seq_len_to, d_model
+    values = self.w_ov_residual(keys).magnitudes  # seq_len_to, d_model
 
     magnitudes = attn_weights @ values  # seq_len_from, d_model
     return bases.VectorInBasis(sorted(self.residual_space.basis), magnitudes)
