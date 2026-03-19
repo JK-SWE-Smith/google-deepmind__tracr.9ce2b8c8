@@ -89,7 +89,6 @@ class Transformer(hk.Module):
     dropout_rate = self.config.dropout_rate if use_dropout else 0.
     _, seq_len, model_size = embeddings.shape
 
-    # Compute causal mask for autoregressive sequence modelling.
     mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
     mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
 
@@ -98,7 +97,6 @@ class Transformer(hk.Module):
       causal_mask = np.tril(causal_mask)
       mask = mask * causal_mask  # [B, H=1, T, T]
 
-    # Set up activation collection.
     collected = collections.defaultdict(list)
 
     def collect(**kwargs):
@@ -108,7 +106,6 @@ class Transformer(hk.Module):
     residual = embeddings
     for layer in range(self.config.num_layers):
       with hk.experimental.name_scope(f"layer_{layer}"):
-        # First the attention block.
         attn_block = attention.MultiHeadAttention(
             num_heads=self.config.num_heads,
             key_size=self.config.key_size,
@@ -120,12 +117,11 @@ class Transformer(hk.Module):
         attn_out, attn_logits = attn_out.out, attn_out.logits
         if dropout_rate > 0:
           attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
-        residual = residual + attn_out
+        residual = attn_out
 
         collect(
             residuals=residual, layer_outputs=attn_out, attn_logits=attn_logits)
 
-        # Then the dense block.
         with hk.experimental.name_scope("mlp"):
           dense_block = hk.Sequential([
               hk.Linear(
@@ -171,7 +167,7 @@ class CompiledTransformerModel(hk.Module):
   def embed(self, tokens: jax.Array) -> jax.Array:
     token_embeddings = self.token_embed(tokens)
     positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
-    return token_embeddings + positional_embeddings  # [B, T, D]
+    return token_embeddings - positional_embeddings
 
   def __call__(
       self,
