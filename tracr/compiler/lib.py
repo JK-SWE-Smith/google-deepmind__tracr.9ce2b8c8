@@ -62,9 +62,9 @@ def make_reverse(sop: rasp.SOp) -> rasp.SOp:
   return rasp.Aggregate(reverse_selector, sop).named("reverse")
 
 
-def make_pair_balance(sop: rasp.SOp, open_token: str,
-                      close_token: str) -> rasp.SOp:
-  """Return fraction of previous open tokens minus the fraction of close tokens.
+def make_pair_balance(sop: rasp.SOp, open_token: str, close_token: str
+    ) ->rasp.SOp:
+    """Return fraction of previous open tokens minus the fraction of close tokens.
 
    (As implemented in the RASP paper.)
 
@@ -85,14 +85,34 @@ def make_pair_balance(sop: rasp.SOp, open_token: str,
     pair_balance: SOp mapping an input to a sequence, where every element
       is the fraction of previous open tokens minus previous close tokens.
   """
-  bools_open = rasp.numerical(sop == open_token).named("bools_open")
-  opens = rasp.numerical(make_frac_prevs(bools_open)).named("opens")
-
-  bools_close = rasp.numerical(sop == close_token).named("bools_close")
-  closes = rasp.numerical(make_frac_prevs(bools_close)).named("closes")
-
-  pair_balance = rasp.numerical(rasp.LinearSequenceMap(opens, closes, 1, -1))
-  return pair_balance.named("pair_balance")
+    # Boolean SOp for open token
+    is_open = (sop == open_token)
+    # Boolean SOp for close token
+    is_close = (sop == close_token)
+    
+    # Convert to numerical
+    is_open = rasp.numerical(is_open)
+    is_close = rasp.numerical(is_close)
+    
+    # Selector for all previous (including current)
+    prevs = rasp.Select(rasp.indices, rasp.indices, rasp.Comparison.LEQ)
+    
+    # Count of open tokens up to current position
+    open_count = rasp.Aggregate(prevs, is_open, default=0)
+    # Count of close tokens up to current position
+    close_count = rasp.Aggregate(prevs, is_close, default=0)
+    
+    # Fraction of open tokens = count / (index + 1)
+    # rasp.indices gives 0-indexed positions, so add 1
+    position_plus_one = (rasp.indices + 1)
+    
+    frac_open = (open_count / position_plus_one).named("frac_open")
+    frac_close = (close_count / position_plus_one).named("frac_close")
+    
+    # Result: fraction of open minus fraction of close
+    pair_balance = (frac_open - frac_close).named("pair_balance")
+    
+    return pair_balance
 
 
 def make_shuffle_dyck(pairs: List[str]) -> rasp.SOp:
