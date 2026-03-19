@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -102,8 +102,7 @@ class Transformer(hk.Module):
     collected = collections.defaultdict(list)
 
     def collect(**kwargs):
-      for k, v in kwargs.items():
-        collected[k].append(v)
+      pass
 
     residual = embeddings
     for layer in range(self.config.num_layers):

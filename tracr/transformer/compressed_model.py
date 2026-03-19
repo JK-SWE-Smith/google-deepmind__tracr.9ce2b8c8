@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -142,17 +142,6 @@ class CompressedTransformer(hk.Module):
         residual = residual + attn_out
 
         collect(residuals=residual)
-
-        # Then the dense block.
-        with hk.experimental.name_scope("mlp"):
-          dense_block = hk.Sequential([
-              hk.Linear(
-                  self.config.mlp_hidden_size,
-                  w_init=initializer,
-                  name="linear_1"),
-              self.config.activation_function,
-              hk.Linear(model_size, w_init=initializer, name="linear_2"),
-          ])
 
         dense_in = residual
         if unembed_at_every_layer:
