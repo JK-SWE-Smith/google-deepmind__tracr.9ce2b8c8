@@ -315,7 +315,7 @@ class LengthType(SOp):
 
   @property
   def label(self) -> str:
-    return "length"
+    return ""
 
   def __repr__(self):
     return "length"
