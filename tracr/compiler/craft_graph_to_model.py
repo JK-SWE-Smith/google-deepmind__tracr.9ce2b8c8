@@ -223,26 +223,6 @@ def craft_graph_to_model(
 
   residual_space = bases.VectorSpaceWithBasis([])
 
-  for node_id, layer_no in layer_allocation.items():
-    node = graph.nodes[node_id]
-    block = node[nodes.MODEL_BLOCK] if nodes.MODEL_BLOCK in node else None
-
-    if _node_is_residual_block(node):
-      assert isinstance(block, transformers.SeriesWithResiduals)
-      assert len(block.blocks) == 2
-      residual_space = bases.join_vector_spaces(
-          residual_space,
-          block.blocks[0].residual_space,
-          block.blocks[1].residual_space,
-      )
-      blocks_by_layer[layer_no].append(block.blocks[0])
-      blocks_by_layer[layer_no + 1].append(block.blocks[1])
-    elif block:
-      residual_space = bases.join_vector_spaces(
-          residual_space, node[nodes.MODEL_BLOCK].residual_space
-      )
-      blocks_by_layer[layer_no].append(block)
-
   for layer_no, layer_blocks in sorted(
       blocks_by_layer.items(), key=lambda x: x[0]
   ):
