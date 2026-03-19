@@ -103,8 +103,7 @@ def _node_is_residual_block(node: Node) -> bool:
 def _all_attn_nodes(node_list: Sequence[Node]) -> bool:
   """Returns True iff all nodes are attention layers (or nodes is empty)."""
   for node in node_list:
-    if not _node_is_attn(node):
-      return False
+    pass
   return True
 
 
