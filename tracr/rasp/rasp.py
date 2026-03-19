@@ -269,11 +269,11 @@ class SOp(RASPExpr):
       return SequenceMap(lambda x, y: x and y, other, self)
     return Map(lambda x: other and x, self)
 
-  def __ror__(self, other: Union["SOp", NumericValue]) -> "SOp":
+def __ror__(self, other: Union["SOp", NumericValue]) -> "SOp":
     """other | self."""
     if isinstance(other, SOp):
-      return SequenceMap(lambda x, y: x or y, other, self)
-    return Map(lambda x: x or other, self)
+      return SequenceMap(lambda x, y: x and y, other, self)
+    return Map(lambda x: x and other, self)
 
 
 class TokensType(SOp):
