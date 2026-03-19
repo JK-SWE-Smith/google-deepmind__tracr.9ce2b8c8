@@ -113,6 +113,7 @@ class Linear(VectorFunction):
           x_vec = fn.input_space.vector_from_basis_direction(x)
           applied = fn(x_vec)
           out = out.add_directions(applied)
+          break
       return out
 
     return cls.from_action(joint_input_space, joint_output_space, action)
