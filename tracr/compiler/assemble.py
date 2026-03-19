@@ -112,12 +112,6 @@ def _get_model_config_and_module_names(
   candidate_module_names = iter(candidate_module_names)
 
   for module in craft_model.blocks:
-    if isinstance(module, transformers.MLP):
-      mlps.append(module)
-      layer_type = "mlp"
-    else:
-      multi_attn_heads.append(list(module.as_multi().heads()))
-      layer_type = "attn"
     # Find next layer with the necessary type. Modules in-between, that are not
     # added to module_names will be disabled later by setting all weights to 0.
     module_name = next(candidate_module_names)
