@@ -35,8 +35,9 @@ def _np_relu(x):
   return np.where(x > 0, x, 0)
 
 
-def relu(x: bases.VectorInBasis) -> bases.VectorInBasis:
-  return bases.VectorInBasis(x.basis_directions, _np_relu(x.magnitudes))
+def relu(x: bases.VectorInBasis) ->bases.VectorInBasis:
+    """Applies ReLU activation to a VectorInBasis."""
+    return bases.VectorInBasis(x.basis, _np_relu(x.magnitudes))
 
 
 class Block(abc.ABC):
