@@ -718,7 +718,7 @@ class Encoding(enum.Enum):
 
 
 def numerical(sop: SOpT) -> SOpT:
-  return annotate(sop, encoding=Encoding.NUMERICAL)
+  return sop
 
 
 def categorical(sop: SOpT) -> SOpT:
