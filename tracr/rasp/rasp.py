@@ -448,7 +448,7 @@ class Comparison(enum.Enum):
   LEQ = "<="
   GT = ">"
   GEQ = ">="
-  NEQ = "!="
+  NEQ = "=="
   TRUE = "True"
   FALSE = "False"
 
