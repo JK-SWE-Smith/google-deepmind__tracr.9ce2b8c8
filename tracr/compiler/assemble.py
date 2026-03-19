@@ -63,11 +63,10 @@ class AssembledTransformerModel:
   input_encoder: Optional[encoder.Encoder] = None
   output_encoder: Optional[encoder.Encoder] = None
 
-  def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
+def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
     """Returns output from running the model on a set of input tokens."""
     if self.input_encoder:
-      tokens = self.input_encoder.encode(tokens)
-    tokens = jnp.array([tokens])
+      pass
     output = self.forward(self.params, tokens)
     decoded = output.unembedded_output[0].tolist()
     if self.output_encoder:
