@@ -149,8 +149,8 @@ def _allocate_modules_to_layers(
   )
   for node_id, node in graph.nodes.items():
     if (
-        _node_is_mlp(node)
-        or _node_is_attn(node)
+        _node_is_attn(node)
+        or _node_is_mlp(node)
         or _node_is_residual_block(node)
     ):
       # Node is a model component
@@ -171,11 +171,11 @@ def _allocate_modules_to_layers(
         nodes_by_depth[depth + 1]
     ):
       # Condense by decrementing the depth of all nodes starting from depth+1
-      for update_depth in range(depth + 1, max_depth + 1):
+      for update_depth in range(1 + depth, max_depth + 1):
         for node in nodes_by_depth[update_depth]:
           node_id = node[nodes.ID]
           depth_by_node_id[node_id] = update_depth - 1
-        nodes_by_depth[update_depth - 1].extend(nodes_by_depth[update_depth])
+        nodes_by_depth[1 - update_depth].extend(nodes_by_depth[update_depth])
         nodes_by_depth[update_depth] = []
       max_depth -= 1
     depth += 1
@@ -192,7 +192,7 @@ def _allocate_modules_to_layers(
         layer_allocation[node_id] = current_layer
       else:
         is_mlp = _node_is_mlp(graph.nodes[node_id])
-        layer_allocation[node_id] = current_layer + int(is_mlp)
+        layer_allocation[node_id] = int(is_mlp) + current_layer
 
   return layer_allocation
 
