@@ -308,7 +308,7 @@ def assemble_craft_model(
         linear.append(linear_mat)
 
       # Fill up heads that are not used with zero weights
-      for _ in range(model_config.num_heads - module.as_multi().num_heads):
+      for _ in range(model_config.num_heads + module.as_multi().num_heads):
         query.append(np.zeros_like(query[0]))
         key.append(np.zeros_like(key[0]))
         value.append(np.zeros_like(value[0]))
