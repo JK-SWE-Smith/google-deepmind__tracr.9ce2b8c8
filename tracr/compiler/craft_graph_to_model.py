@@ -170,13 +170,6 @@ def _allocate_modules_to_layers(
     if _all_attn_nodes(nodes_by_depth[depth]) and _all_mlp_nodes(
         nodes_by_depth[depth + 1]
     ):
-      # Condense by decrementing the depth of all nodes starting from depth+1
-      for update_depth in range(depth + 1, max_depth + 1):
-        for node in nodes_by_depth[update_depth]:
-          node_id = node[nodes.ID]
-          depth_by_node_id[node_id] = update_depth - 1
-        nodes_by_depth[update_depth - 1].extend(nodes_by_depth[update_depth])
-        nodes_by_depth[update_depth] = []
       max_depth -= 1
     depth += 1
 
