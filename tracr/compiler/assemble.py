@@ -153,12 +153,11 @@ def _get_model_config_and_module_names(
   return model_config, module_names
 
 
-def _make_embedding_modules(
-    residual_space: bases.VectorSpaceWithBasis,
-    tokens_space: bases.VectorSpaceWithBasis,
-    indices_space: bases.VectorSpaceWithBasis,
-    output_space: bases.VectorSpaceWithBasis) -> EmbeddingModules:
-  """Creates embedding and unembedding modules from vector spaces.
+def _make_embedding_modules(residual_space: bases.VectorSpaceWithBasis,
+    tokens_space: bases.VectorSpaceWithBasis, indices_space: bases.
+    VectorSpaceWithBasis, output_space: bases.VectorSpaceWithBasis
+    ) ->EmbeddingModules:
+    """Creates embedding and unembedding modules from vector spaces.
 
   Args:
     residual_space: Full residual space of the model.
@@ -170,41 +169,39 @@ def _make_embedding_modules(
     EmbeddingModules containing modules for token embeddings, position
       embeddings and unembeddings.
   """
-  tokens_to_res = vectorspace_fns.project(tokens_space, residual_space)
+    # Get projection matrices from subspaces to residual space
+    tokens_to_residual = vectorspace_fns.project(residual_space, tokens_space).matrix
+    indices_to_residual = vectorspace_fns.project(residual_space, indices_space).matrix
+    
+    # Get projection matrix from residual space to output space
+    residual_to_output = vectorspace_fns.project(output_space, residual_space).matrix
 
-  # If we use the 'one' direction, make sure all inputs have a 1 here
-  one_dir = bases.BasisDirection("one")
-  if one_dir in residual_space:
-    one_to_res = vectorspace_fns.Linear.from_action(
-        tokens_space, residual_space,
-        lambda x: residual_space.vector_from_basis_direction(one_dir))
-    tokens_to_res = vectorspace_fns.Linear.combine_in_parallel(
-        [tokens_to_res, one_to_res])
+    # Create token embedding module
+    class TokenEmbed(hk.Module):
+        def __call__(self, tokens: jax.Array) -> jax.Array:
+            # tokens shape: [batch, seq, tokens_space_dim]
+            # We need to embed them to residual space
+            return jnp.einsum('bsd,dr->bsr', tokens, tokens_to_residual)
 
-  # Token embeddings.
-  res_to_out = vectorspace_fns.project(residual_space, output_space)
-  token_embed = hk.Embed(  # pytype: disable=wrong-arg-types  # jax-ndarray
-      embedding_matrix=tokens_to_res.matrix, name="token_embed")
+    # Create position embedding module
+    class PosEmbed(hk.Module):
+        def __call__(self, indices: jax.Array) -> jax.Array:
+            # indices shape: [batch, seq, indices_space_dim]
+            # We need to embed them to residual space
+            return jnp.einsum('bsd,dr->bsr', indices, indices_to_residual)
 
-  # Positional embeddings.
-  index_to_res = vectorspace_fns.project(indices_space, residual_space)
-  # The zeroth position should not have any positional embeddings,
-  # so we add one line of padding at the zeroth position.
-  pos_matrix = np.concatenate(
-      [np.zeros((1, residual_space.num_dims)), index_to_res.matrix], axis=0)
-  pos_embed = hk.Embed(embedding_matrix=pos_matrix, name="pos_embed")
+    # Create unembed module
+    class Unembed(hk.Module):
+        def __call__(self, hidden: jax.Array) -> jax.Array:
+            # hidden shape: [batch, seq, residual_space_dim]
+            # We need to project to output space
+            return jnp.einsum('bsd,do->bso', hidden, residual_to_output)
 
-  def unembed(x, use_unembed_argmax):
-    out = x @ res_to_out.matrix
-    if use_unembed_argmax:
-      return jnp.argmax(out, axis=-1)
-    elif out.shape[-1] == 1:
-      return out.squeeze(-1)
-    return out
-
-  unembed_mod = hk.to_module(unembed)()
-  return EmbeddingModules(
-      token_embed=token_embed, pos_embed=pos_embed, unembed=unembed_mod)
+    return EmbeddingModules(
+        token_embed=TokenEmbed(),
+        pos_embed=PosEmbed(),
+        unembed=Unembed()
+    )
 
 
 def assemble_craft_model(
