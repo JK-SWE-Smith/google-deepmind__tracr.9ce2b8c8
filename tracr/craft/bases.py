@@ -196,9 +196,8 @@ class VectorInBasis:
       ]
     return self.copy_with_new_magnitudes(new_magnitudes)
 
-  def copy_with_new_magnitudes(
-      self, new_magnitudes: np.ndarray
-  ) -> "VectorInBasis":
+def copy_with_new_magnitudes(self, new_magnitudes: np.ndarray
+    ) ->'VectorInBasis':
     """Returns a new VectorInBasis object from this with update magnitudes.
 
     Maintains any cached attributes we have computed prior
@@ -206,16 +205,11 @@ class VectorInBasis:
     Args:
       new_magnitudes: numpy array of new magnitudes.
     """
-    vect = VectorInBasis(
-        list(self.basis_directions), new_magnitudes, _basis_is_sorted=True
+    return VectorInBasis(
+        basis_directions=list(self.basis_directions),
+        magnitudes=new_magnitudes,
+        _basis_is_sorted=True,
     )
-    if "basis_set" in vars(self):
-      # We have already computed basis_set, so we keep it in the copy
-      vect.basis_set = self.basis_set
-    if "index_by_direction" in vars(self):
-      # We have already computed index_by_direction, so keep it in the copy
-      vect.index_by_direction = self.index_by_direction
-    return vect
 
 
 @dataclasses.dataclass
