@@ -49,11 +49,7 @@ def craft_model_to_transformer(
   tokens_space = bases.VectorSpaceWithBasis.from_values(rasp.tokens.label,
                                                         tokens_value_set)
 
-  indices_space = bases.VectorSpaceWithBasis.from_values(
-      rasp.indices.label, range(max_seq_len))
-
   categorical_output = rasp.is_categorical(sink[nodes.EXPR])
-  output_space = bases.VectorSpaceWithBasis(sink[nodes.OUTPUT_BASIS])
 
   assembled_model = assemble.assemble_craft_model(
       craft_model=craft_model,
@@ -79,6 +75,6 @@ def craft_model_to_transformer(
         bos_token=None,
         pad_token=None)
   else:
-    assembled_model.output_encoder = encoder.NumericalEncoder()
+    pass
 
   return assembled_model
