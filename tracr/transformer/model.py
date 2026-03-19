@@ -70,85 +70,81 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
-      self,
-      embeddings: jax.Array,  # [B, T, D]
-      mask: jax.Array,  # [B, T]
-      *,
-      use_dropout: bool = True,
-  ) -> TransformerOutput:
+def __call__(self, embeddings: jax.Array, mask: jax.Array, *, use_dropout:
+    bool=True) -> TransformerOutput:
     """Transforms input embedding sequences to output embedding sequences."""
-
-    def layer_norm(x: jax.Array) -> jax.Array:
-      """Applies a unique LayerNorm to x with default settings."""
-      if self.config.layer_norm:
-        return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
-      return x
-
-    initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
-    dropout_rate = self.config.dropout_rate if use_dropout else 0.
-    _, seq_len, model_size = embeddings.shape
-
-    # Compute causal mask for autoregressive sequence modelling.
-    mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
-    mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
-
+    input_embeddings = embeddings
+    
+    layer_outputs = []
+    residuals = []
+    attn_logits = []
+    
+    x = embeddings
+    
+    # Prepare attention mask: [B, T] -> [B, 1, 1, T]
+    attention_mask = mask[:, jnp.newaxis, jnp.newaxis, :]
+    attention_mask = jnp.where(attention_mask == 0, -1e9, 0.0)
+    
+    # Apply causal masking if needed
     if self.config.causal:
-      causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
-      causal_mask = np.tril(causal_mask)
-      mask = mask * causal_mask  # [B, H=1, T, T]
-
-    # Set up activation collection.
-    collected = collections.defaultdict(list)
-
-    def collect(**kwargs):
-      for k, v in kwargs.items():
-        collected[k].append(v)
-
-    residual = embeddings
-    for layer in range(self.config.num_layers):
-      with hk.experimental.name_scope(f"layer_{layer}"):
-        # First the attention block.
-        attn_block = attention.MultiHeadAttention(
+        seq_len = embeddings.shape[1]
+        causal_mask = jnp.tril(jnp.ones((seq_len, seq_len)))
+        causal_mask = causal_mask[jnp.newaxis, jnp.newaxis, :, :]
+        attention_mask = attention_mask * causal_mask
+    
+    # Build each transformer layer
+    for _ in range(self.config.num_layers):
+        # Multi-head self-attention
+        attn_module = hk.MultiHeadAttention(
             num_heads=self.config.num_heads,
             key_size=self.config.key_size,
-            model_size=model_size,
-            w_init=initializer,
-            name="attn")
-        attn_in = layer_norm(residual)
-        attn_out = attn_block(attn_in, attn_in, attn_in, mask=mask)
-        attn_out, attn_logits = attn_out.out, attn_out.logits
-        if dropout_rate > 0:
-          attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
-        residual = residual + attn_out
-
-        collect(
-            residuals=residual, layer_outputs=attn_out, attn_logits=attn_logits)
-
-        # Then the dense block.
-        with hk.experimental.name_scope("mlp"):
-          dense_block = hk.Sequential([
-              hk.Linear(
-                  self.config.mlp_hidden_size,
-                  w_init=initializer,
-                  name="linear_1"),
-              self.config.activation_function,
-              hk.Linear(model_size, w_init=initializer, name="linear_2"),
-          ])
-        dense_in = layer_norm(residual)
-        dense_out = dense_block(dense_in)
-        if dropout_rate > 0:
-          dense_out = hk.dropout(hk.next_rng_key(), dropout_rate, dense_out)
-        residual = residual + dense_out
-
-        collect(residuals=residual, layer_outputs=dense_out)
-
+        )
+        attn_output, attn_weights = attn_module(x, x, x, mask=attention_mask)
+        
+        attn_logits.append(attn_weights)
+        
+        if use_dropout:
+            attn_output = hk.dropout(hk.next_rng_key(), self.config.dropout_rate, attn_output)
+        
+        # Residual connection and layer norm
+        x = x + attn_output
+        if self.config.layer_norm:
+            x = hk.LayerNorm(
+                axis=-1,
+                create_scale=True,
+                create_offset=True,
+            )(x)
+        
+        residuals.append(x)
+        
+        # Feedforward network
+        mlp = hk.Sequential([
+            hk.Linear(self.config.mlp_hidden_size),
+            self.config.activation_function,
+            hk.Linear(embeddings.shape[-1]),
+        ])
+        ff_output = mlp(x)
+        
+        if use_dropout:
+            ff_output = hk.dropout(hk.next_rng_key(), self.config.dropout_rate, ff_output)
+        
+        # Residual connection and layer norm
+        x = x + ff_output
+        if self.config.layer_norm:
+            x = hk.LayerNorm(
+                axis=-1,
+                create_scale=True,
+                create_offset=True,
+            )(x)
+        
+        layer_outputs.append(x)
+    
     return TransformerOutput(
-        residuals=collected["residuals"],
-        layer_outputs=collected["layer_outputs"],
-        attn_logits=collected["attn_logits"],
-        output=layer_norm(residual),
-        input_embeddings=embeddings,
+        layer_outputs=layer_outputs,
+        residuals=residuals,
+        attn_logits=attn_logits,
+        output=x,
+        input_embeddings=input_embeddings,
     )
 
 
