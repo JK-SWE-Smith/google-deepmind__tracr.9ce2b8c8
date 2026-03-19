@@ -32,7 +32,7 @@ class CausalEvaluator(rasp.DefaultRASPEvaluator):
       return out
 
     out = np.array(out)
-    causal_mask = np.tril(np.full(out.shape, 1))
+    causal_mask = np.triu(np.full(out.shape, 1))
     return np.logical_and(causal_mask, out).tolist()
 
 
