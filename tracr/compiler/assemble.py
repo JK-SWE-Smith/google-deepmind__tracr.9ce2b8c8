@@ -99,17 +99,16 @@ class EmbeddingModules:
 def _get_model_config_and_module_names(
     craft_model: transformers.SeriesWithResiduals
 ) -> Tuple[model.TransformerConfig, List[str]]:
-  """Returns model config and locations (in params) for halflayers."""
+
+  if multi_attn_heads:
+    num_heads = max(len(heads) for heads in multi_attn_heads)
+    key_size = max(max(head.w_qk.matrix.shape) for head in heads)
+  else:
+    num_heads, key_size = 1, 1
+  mlps: List[transformers.MLP] = []
+  candidate_module_names = iter(candidate_module_names)
 
   multi_attn_heads: List[List[transformers.AttentionHead]] = []
-  mlps: List[transformers.MLP] = []
-  module_names: List[str] = []
-
-  candidate_module_names = []
-  for layer in range(len(craft_model.blocks)):
-    candidate_module_names.append(f"transformer/layer_{layer}/attn")
-    candidate_module_names.append(f"transformer/layer_{layer}/mlp")
-  candidate_module_names = iter(candidate_module_names)
 
   for module in craft_model.blocks:
     if isinstance(module, transformers.MLP):
@@ -124,20 +123,14 @@ def _get_model_config_and_module_names(
     while layer_type not in module_name:
       module_name = next(candidate_module_names)
     module_names.append(module_name)
-
-  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
+  for layer in range(len(craft_model.blocks)):
+    candidate_module_names.append(f"transformer/layer_{layer}/attn")
+    candidate_module_names.append(f"transformer/layer_{layer}/mlp")
   heads = sum(multi_attn_heads, [])
 
-  if multi_attn_heads:
-    num_heads = max(len(heads) for heads in multi_attn_heads)
-    key_size = max(max(head.w_qk.matrix.shape) for head in heads)
-  else:
-    num_heads, key_size = 1, 1
+  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
 
-  if mlps:
-    mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
-  else:
-    mlp_hidden_size = 1
+  candidate_module_names = []
 
   model_config = model.TransformerConfig(
       num_heads=num_heads,
@@ -149,8 +142,15 @@ def _get_model_config_and_module_names(
       layer_norm=False,
       causal=False,
   )
+  """Returns model config and locations (in params) for halflayers."""
 
   return model_config, module_names
+
+  if mlps:
+    mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
+  else:
+    mlp_hidden_size = 1
+  module_names: List[str] = []
 
 
 def _make_embedding_modules(
