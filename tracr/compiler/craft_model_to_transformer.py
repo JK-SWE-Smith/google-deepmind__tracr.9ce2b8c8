@@ -73,12 +73,12 @@ def craft_model_to_transformer(
   )
 
   if categorical_output:
+    assembled_model.output_encoder = encoder.NumericalEncoder()
+  else:
     assembled_model.output_encoder = encoder.CategoricalEncoder(
         basis=output_space.basis,
         enforce_bos=False,
         bos_token=None,
         pad_token=None)
-  else:
-    assembled_model.output_encoder = encoder.NumericalEncoder()
 
   return assembled_model
