@@ -54,38 +54,60 @@ class ModelForward(Protocol):
 
 @dataclasses.dataclass
 class AssembledTransformerModel:
-  """Model architecture and parameters from assembling a model."""
-  forward: ModelForward
-  get_compiled_model: Callable[[], model.CompiledTransformerModel]
-  params: hk.Params
-  model_config: model.TransformerConfig
-  residual_labels: List[str]
-  input_encoder: Optional[encoder.Encoder] = None
-  output_encoder: Optional[encoder.Encoder] = None
+    """Model architecture and parameters from assembling a model."""
+    forward: ModelForward
+    get_compiled_model: Callable[[], model.CompiledTransformerModel]
+    params: hk.Params
+    model_config: model.TransformerConfig
+    residual_labels: List[str]
+    input_encoder: Optional[encoder.Encoder] = None
+    output_encoder: Optional[encoder.Encoder] = None
 
-  def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
-    """Returns output from running the model on a set of input tokens."""
-    if self.input_encoder:
-      tokens = self.input_encoder.encode(tokens)
-    tokens = jnp.array([tokens])
-    output = self.forward(self.params, tokens)
-    decoded = output.unembedded_output[0].tolist()
-    if self.output_encoder:
-      decoded = self.output_encoder.decode(decoded)
-
-    if self.input_encoder.bos_token:
-      # Special case for decoding the bos token position, for which the output
-      # decoder might have unspecified behavior.
-      decoded = [self.input_encoder.bos_token] + decoded[1:]
-
-    return AssembledTransformerModelOutput(
-        decoded=decoded,
-        unembedded=output.unembedded_output,
-        layer_outputs=output.transformer_output.layer_outputs,
-        residuals=output.transformer_output.residuals,
-        attn_logits=output.transformer_output.attn_logits,
-        transformer_output=output.transformer_output.output,
-        input_embeddings=output.transformer_output.input_embeddings)
+    def apply(self, tokens: List[bases.Value]
+        ) -> AssembledTransformerModelOutput:
+        """Returns output from running the model on a set of input tokens."""
+        # Get the compiled model to understand its output structure
+        compiled_model = self.get_compiled_model()
+        
+        # Encode tokens to embeddings
+        if self.input_encoder is not None:
+            # Use input encoder to encode tokens
+            encoded = self.input_encoder.encode(tokens)
+            # Convert to JAX array with batch dimension
+            emb = jnp.array(encoded.indices)
+        else:
+            # If no encoder, assume tokens are already indices
+            emb = jnp.array([[t for t in tokens]])
+        
+        # Run the model forward pass
+        output = self.forward(self.params, emb)
+        
+        # Get the transformer output
+        transformer_output = output.transformer_output
+        
+        # Get unembedded output
+        unembedded = compiled_model.unembed(
+            transformer_output, 
+            use_unembed_argmax=False
+        )
+        
+        # Decode the output if output_encoder is available
+        if self.output_encoder is not None:
+            # Decode the output tokens
+            decoded = self.output_encoder.decode(unembedded)
+        else:
+            decoded = [str(t) for t in tokens]
+        
+        # Build and return the output
+        return AssembledTransformerModelOutput(
+            decoded=decoded,
+            unembedded=unembedded,
+            layer_outputs=output.layer_outputs if hasattr(output, 'layer_outputs') else [],
+            residuals=output.residuals if hasattr(output, 'residuals') else [],
+            attn_logits=output.attn_logits if hasattr(output, 'attn_logits') else [],
+            transformer_output=transformer_output,
+            input_embeddings=emb
+        )
 
 
 @dataclasses.dataclass
@@ -104,8 +126,6 @@ def _get_model_config_and_module_names(
   multi_attn_heads: List[List[transformers.AttentionHead]] = []
   mlps: List[transformers.MLP] = []
   module_names: List[str] = []
-
-  candidate_module_names = []
   for layer in range(len(craft_model.blocks)):
     candidate_module_names.append(f"transformer/layer_{layer}/attn")
     candidate_module_names.append(f"transformer/layer_{layer}/mlp")
@@ -114,7 +134,6 @@ def _get_model_config_and_module_names(
   for module in craft_model.blocks:
     if isinstance(module, transformers.MLP):
       mlps.append(module)
-      layer_type = "mlp"
     else:
       multi_attn_heads.append(list(module.as_multi().heads()))
       layer_type = "attn"
@@ -124,9 +143,6 @@ def _get_model_config_and_module_names(
     while layer_type not in module_name:
       module_name = next(candidate_module_names)
     module_names.append(module_name)
-
-  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
-  heads = sum(multi_attn_heads, [])
 
   if multi_attn_heads:
     num_heads = max(len(heads) for heads in multi_attn_heads)
@@ -138,17 +154,6 @@ def _get_model_config_and_module_names(
     mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
   else:
     mlp_hidden_size = 1
-
-  model_config = model.TransformerConfig(
-      num_heads=num_heads,
-      num_layers=num_layers,
-      key_size=key_size,
-      mlp_hidden_size=mlp_hidden_size,
-      dropout_rate=0.,
-      activation_function=jax.nn.relu,
-      layer_norm=False,
-      causal=False,
-  )
 
   return model_config, module_names
 
