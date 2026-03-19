@@ -102,6 +102,7 @@ class Transformer(hk.Module):
     collected = collections.defaultdict(list)
 
     def collect(**kwargs):
+      collected = {}
       for k, v in kwargs.items():
         collected[k].append(v)
 
@@ -160,40 +161,59 @@ class CompiledTransformerModelOutput:
 
 @dataclasses.dataclass
 class CompiledTransformerModel(hk.Module):
-  """A transformer model with one-hot embeddings."""
-  transformer: Transformer
-  token_embed: CallableHaikuModule
-  position_embed: CallableHaikuModule
-  unembed: CallableHaikuModule
-  use_unembed_argmax: bool
-  pad_token: Optional[int] = None
+    """A transformer model with one-hot embeddings."""
+    transformer: Transformer
+    token_embed: CallableHaikuModule
+    position_embed: CallableHaikuModule
+    unembed: CallableHaikuModule
+    use_unembed_argmax: bool
+    pad_token: Optional[int] = None
 
-  def embed(self, tokens: jax.Array) -> jax.Array:
-    token_embeddings = self.token_embed(tokens)
-    positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
-    return token_embeddings + positional_embeddings  # [B, T, D]
+    def embed(self, tokens: jax.Array) ->jax.Array:
+        """Embeds tokens using token and position embeddings."""
+        # tokens shape: [B, T]
+        batch_size, seq_len = tokens.shape
+        
+        # Token embeddings
+        token_embeddings = self.token_embed(tokens)  # [B, T, D]
+        
+        # Position embeddings
+        positions = jnp.arange(seq_len)[None, :]  # [1, T]
+        position_embeddings = self.position_embed(positions)  # [B, T, D]
+        
+        # Combine embeddings
+        embeddings = token_embeddings + position_embeddings
+        
+        # Handle padding token - mask out pad tokens
+        if self.pad_token is not None:
+            mask = (tokens != self.pad_token).astype(jnp.float32)  # [B, T]
+            embeddings = embeddings * mask[:, :, None]
+        
+        return embeddings
 
-  def __call__(
-      self,
-      tokens: jax.Array,
-      use_dropout: bool = True,
-  ) -> CompiledTransformerModelOutput:
-    """Embed tokens, pass through model, and unembed output."""
-    if self.pad_token is None:
-      input_mask = jnp.ones_like(tokens)
-    else:
-      input_mask = (tokens != self.pad_token)
-    input_embeddings = self.embed(tokens)
-
-    transformer_output = self.transformer(
-        input_embeddings,
-        input_mask,
-        use_dropout=use_dropout,
-    )
-    return CompiledTransformerModelOutput(
-        transformer_output=transformer_output,
-        unembedded_output=self.unembed(
-            transformer_output.output,
-            use_unembed_argmax=self.use_unembed_argmax,
-        ),
-    )
+    def __call__(self, tokens: jax.Array, use_dropout: bool=True
+        ) ->CompiledTransformerModelOutput:
+        """Embed tokens, pass through model, and unembed output."""
+        # Embed tokens
+        embeddings = self.embed(tokens)  # [B, T, D]
+        
+        # Create mask (1 for valid tokens, 0 for pad tokens)
+        if self.pad_token is not None:
+            mask = (tokens != self.pad_token).astype(jnp.float32)  # [B, T]
+        else:
+            mask = jnp.ones(tokens.shape, dtype=jnp.float32)  # [B, T]
+        
+        # Pass through transformer
+        transformer_output = self.transformer(embeddings, mask, use_dropout=use_dropout)
+        
+        # Unembed output
+        unembedded_output = self.unembed(transformer_output.output)  # [B, T, V]
+        
+        # Apply argmax if specified
+        if self.use_unembed_argmax:
+            unembedded_output = jnp.argmax(unembedded_output, axis=-1)  # [B, T]
+        
+        return CompiledTransformerModelOutput(
+            transformer_output=transformer_output,
+            unembedded_output=unembedded_output
+        )
