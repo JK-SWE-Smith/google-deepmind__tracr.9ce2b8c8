@@ -56,12 +56,10 @@ def map_categorical_mlp(
   return transformers.MLP(first_layer, second_layer)
 
 
-def map_categorical_to_numerical_mlp(
-    input_space: bases.VectorSpaceWithBasis,
-    output_space: bases.VectorSpaceWithBasis,
-    operation: Callable[[bases.Value], float],
-) -> transformers.MLP:
-  """Returns an MLP to compute f(x) from a categorical to a numerical variable.
+def map_categorical_to_numerical_mlp(input_space: bases.
+    VectorSpaceWithBasis, output_space: bases.VectorSpaceWithBasis,
+    operation: Callable[[bases.Value], float]) ->transformers.MLP:
+    """Returns an MLP to compute f(x) from a categorical to a numerical variable.
 
   The hidden layer is the identity and output combines this with a lookup table
     output = sum(f(i)*input_i for all i in input space)
@@ -71,20 +69,22 @@ def map_categorical_to_numerical_mlp(
     output_space: Vector space to write the numerical output to.
     operation: A function operating on basis directions.
   """
-  bases.ensure_dims(output_space, num_dims=1, name="output_space")
-  out_vec = output_space.vector_from_basis_direction(output_space.basis[0])
+    # First layer is the identity (hidden layer passes through input)
+    first_layer = vectorspace_fns.project(input_space, input_space)
 
-  def operation_fn(direction):
-    if direction in input_space:
-      return operation(direction.value) * out_vec
-    return output_space.null_vector()
+    # Second layer computes the weighted sum: output = sum(f(i) * input_i)
+    # where operation returns the weight f(i) for each basis direction i
+    def operation_fn(direction):
+        if direction in input_space:
+            weight = operation(direction.value)
+            return output_space.vector_from_basis_direction(
+                output_space.basis[0], weight)
+        return output_space.null_vector()
 
-  first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
-                                                   operation_fn)
+    second_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
+                                                       operation_fn)
 
-  second_layer = vectorspace_fns.project(output_space, output_space)
-
-  return transformers.MLP(first_layer, second_layer)
+    return transformers.MLP(first_layer, second_layer)
 
 
 def sequence_map_categorical_mlp(
@@ -140,17 +140,17 @@ def sequence_map_categorical_mlp(
       out = bases.VectorInBasis(hidden_space.basis,
                                 -np.ones(hidden_space.num_dims))
     elif direction in input1_space:
-      dir1 = direction
+      dir2 = direction
       out = hidden_space.null_vector()
-      for dir2 in input2_space.basis:
+      for dir1 in input1_space.basis:
         vector = bases.VectorInBasis(
             [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
         )
         out = out.add_directions(vector)
     else:
-      dir2 = direction
+      dir1 = direction
       out = hidden_space.null_vector()
-      for dir1 in input1_space.basis:
+      for dir2 in input2_space.basis:
         vector = bases.VectorInBasis(
             [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
         )
