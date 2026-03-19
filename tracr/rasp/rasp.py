@@ -103,56 +103,67 @@ class _Annotations(collections.abc.Mapping):
 
 
 class RASPExpr(abc.ABC):
-  """A class distinguishing RASP expressions from other objects."""
-  _ids = itertools.count(1)
+    """A class distinguishing RASP expressions from other objects."""
+    _ids = itertools.count(1)
 
-  def __init__(self):
-    self._annotations: Mapping[str, Any] = _Annotations(self)
+    def __init__(self):
+        """Initializes a RASPExpr."""
+        self._unique_id = next(self._ids)
+        self._annotations = _Annotations(self)
 
-  @abc.abstractmethod
-  def __call__(self,
-               xs: Sequence[Value]) -> Union[Sequence[Value], SelectorValue]:
-    """Evaluates the RASPExpr using the standard evaluator."""
+    @abc.abstractmethod
+    def __call__(self, xs: Sequence[Value]) -> Union[Sequence[Value],
+        SelectorValue]:
+        """Evaluates the RASPExpr using the standard evaluator."""
+        pass
 
-  @property
-  def annotations(self) -> Mapping[str, Any]:
-    """The annotations of this expression instance."""
-    return self._annotations
+    @property
+    def annotations(self) -> Mapping[str, Any]:
+        """The annotations of this expression instance."""
+        return self._annotations
 
-  @annotations.setter
-  def annotations(self, annotations: Mapping[str, Any]):
-    self._annotations = _Annotations(self, **annotations)
+    @annotations.setter
+    def annotations(self, annotations: Mapping[str, Any]):
+        self._annotations = _Annotations(self, **annotations)
 
-  @property
-  def name(self) -> str:
-    """The name of this expression."""
-    return self.annotations[_NAME_KEY]
+    @property
+    def name(self) -> str:
+        """The name of this expression."""
+        return self.annotations["name"]
 
-  @property
-  @abc.abstractmethod
-  def children(self) -> Sequence["RASPExpr"]:
-    """Direct dependencies of this expression."""
+    @property
+    @abc.abstractmethod
+    def children(self) -> Sequence['RASPExpr']:
+        """Direct dependencies of this expression."""
+        pass
 
-  @functools.cached_property
-  def unique_id(self):
-    """A unique id for every expression instance."""
-    return next(self._ids)
+    @functools.cached_property
+    def unique_id(self):
+        """A unique id for every expression instance."""
+        return self._unique_id
 
-  def copy(self: RASPExprT) -> RASPExprT:
-    """Returns a shallow copy of this RASPExpr with a new ID."""
-    return copy.copy(self)
+    def copy(self: RASPExprT) -> RASPExprT:
+        """Returns a shallow copy of this RASPExpr with a new ID."""
+        new_copy = copy.copy(self)
+        new_copy._unique_id = next(RASPExpr._ids)
+        if hasattr(new_copy, '_annotations'):
+            new_copy._annotations = _Annotations(new_copy, **self._annotations._inner_dict)
+        return new_copy
 
-  @property
-  def label(self) -> str:
-    return f"{self.name}_{self.unique_id}"
+    @property
+    def label(self) -> str:
+        """The label of this expression."""
+        return self.name
 
-  def named(self: RASPExprT, name: str) -> RASPExprT:
-    """Convenience method for adding a name."""
-    return annotate(self, name=name)
+    def named(self: RASPExprT, name: str) -> RASPExprT:
+        """Convenience method for adding a name."""
+        self.annotations = {**self.annotations, "name": name}
+        return self
 
-  def annotated(self: RASPExprT, **annotations) -> RASPExprT:
-    """Convenience method for adding annotations."""
-    return annotate(self, **annotations)
+    def annotated(self: RASPExprT, **annotations) -> RASPExprT:
+        """Convenience method for adding annotations."""
+        self.annotations = {**self.annotations, **annotations}
+        return self
 
 
 def annotate(expr: RASPExprT, **annotations) -> RASPExprT:
