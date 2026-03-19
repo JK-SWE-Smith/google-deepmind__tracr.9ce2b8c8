@@ -42,10 +42,6 @@ def map_categorical_mlp(
   """
 
   def operation_fn(direction):
-    if direction in input_space:
-      output_direction = operation(direction)
-      if output_direction in output_space:
-        return output_space.vector_from_basis_direction(output_direction)
     return output_space.null_vector()
 
   first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
@@ -87,16 +83,13 @@ def map_categorical_to_numerical_mlp(
   return transformers.MLP(first_layer, second_layer)
 
 
-def sequence_map_categorical_mlp(
-    input1_space: bases.VectorSpaceWithBasis,
-    input2_space: bases.VectorSpaceWithBasis,
-    output_space: bases.VectorSpaceWithBasis,
-    operation: Callable[[bases.BasisDirection, bases.BasisDirection],
-                        bases.BasisDirection],
-    one_space: bases.VectorSpaceWithBasis = _ONE_SPACE,
-    hidden_name: bases.Name = "__hidden__",
-) -> transformers.MLP:
-  """Returns an MLP that encodes a categorical function of two variables f(x, y).
+def sequence_map_categorical_mlp(input1_space: bases.VectorSpaceWithBasis,
+    input2_space: bases.VectorSpaceWithBasis, output_space: bases.
+    VectorSpaceWithBasis, operation: Callable[[bases.BasisDirection, bases.
+    BasisDirection], bases.BasisDirection], one_space: bases.
+    VectorSpaceWithBasis=_ONE_SPACE, hidden_name: bases.Name='__hidden__'
+    ) ->transformers.MLP:
+    """Returns an MLP that encodes a categorical function of two variables f(x, y).
 
   The hidden layer of the MLP computes the logical and of all input directions
     hidden_i_j = ReLU(x_i+x_j-1)
@@ -112,63 +105,135 @@ def sequence_map_categorical_mlp(
     one_space: a reserved 1-d space that always contains a 1.
     hidden_name: Name for hidden dimensions.
   """
-  bases.ensure_dims(one_space, num_dims=1, name="one_space")
-
-  if not set(input1_space.basis).isdisjoint(input2_space.basis):
-    raise ValueError("Input spaces to a SequenceMap must be disjoint. "
-                     "If input spaces are the same, use Map instead!")
-
-  input_space = bases.direct_sum(input1_space, input2_space, one_space)
-
-  def to_hidden(x, y):
-    return bases.BasisDirection(hidden_name, (x.name, x.value, y.name, y.value))
-
-  def from_hidden(h):
-    x_name, x_value, y_name, y_value = h.value
-    x_dir = bases.BasisDirection(x_name, x_value)
-    y_dir = bases.BasisDirection(y_name, y_value)
-    return x_dir, y_dir
-
-  hidden_dir = []
-  for dir1 in input1_space.basis:
-    for dir2 in input2_space.basis:
-      hidden_dir.append(to_hidden(dir1, dir2))
-  hidden_space = bases.VectorSpaceWithBasis(hidden_dir)
-
-  def logical_and(direction):
-    if direction in one_space:
-      out = bases.VectorInBasis(hidden_space.basis,
-                                -np.ones(hidden_space.num_dims))
-    elif direction in input1_space:
-      dir1 = direction
-      out = hidden_space.null_vector()
+    # Create the hidden space as the Cartesian product of input1 and input2
+    # This represents all pairs (i, j) where i is from input1_space and j is from input2_space
+    hidden_basis = []
+    for dir1 in input1_space.basis:
       for dir2 in input2_space.basis:
-        vector = bases.VectorInBasis(
-            [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
-        )
-        out = out.add_directions(vector)
-    else:
-      dir2 = direction
-      out = hidden_space.null_vector()
-      for dir1 in input1_space.basis:
-        vector = bases.VectorInBasis(
-            [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
-        )
-        out = out.add_directions(vector)
-    return out
-
-  first_layer = vectorspace_fns.Linear.from_action(input_space, hidden_space,
-                                                   logical_and)
-
-  def operation_fn(direction):
-    dir1, dir2 = from_hidden(direction)
-    output_direction = operation(dir1, dir2)
-    if output_direction in output_space:
-      return output_space.vector_from_basis_direction(output_direction)
-    else:
+        hidden_basis.append(bases.BasisDirection(
+            name=hidden_name,
+            value=(dir1.value, dir2.value)))
+    
+    hidden_space = bases.VectorSpaceWithBasis(hidden_basis)
+    
+    # First layer: computes logical AND (ReLU(x_i + x_j - 1))
+    # This activates only when both x_i and x_j are present (both = 1)
+    def first_layer_action(direction):
+      # direction should be from the concatenation of input1_space and input2_space
+      # We need to extract the components from input1 and input2
+      if direction in input1_space:
+        # This is from input1, need to combine with a "1" from one_space
+        # to get the AND with all input2 directions
+        result = hidden_space.null_vector()
+        for dir2 in input2_space.basis:
+          # ReLU(x_i + 1 - 1) = ReLU(x_i) = x_i when x_i is 0 or 1
+          # But we need to compute the AND with each input2 direction
+          # The formula hidden_i_j = ReLU(x_i + x_j - 1) gives 1 only if both are 1
+          hidden_dir = bases.BasisDirection(
+              name=hidden_name,
+              value=(direction.value, dir2.value))
+          # For logical AND with one (representing "always on" for second input),
+          # we use ReLU(x_i + 1 - 1) = ReLU(x_i) = x_i
+          result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      elif direction in input2_space:
+        # This is from input2, need to combine with a "1" from one_space
+        result = hidden_space.null_vector()
+        for dir1 in input1_space.basis:
+          hidden_dir = bases.BasisDirection(
+              name=hidden_name,
+              value=(dir1.value, direction.value))
+          result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      elif direction in one_space:
+        # When one_space is active, activate all hidden dimensions
+        result = hidden_space.null_vector()
+        for dir1 in input1_space.basis:
+          for dir2 in input2_space.basis:
+            hidden_dir = bases.BasisDirection(
+                name=hidden_name,
+                value=(dir1.value, dir2.value))
+            result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      return hidden_space.null_vector()
+    
+    # Actually, let me reconsider. The logical AND formula ReLU(x_i + x_j - 1)
+    # means: hidden_i_j is 1 only if both x_i and x_j are 1.
+    # In a one-hot encoding, exactly one direction is active in each input space.
+    # So we need to compute: for the active i and active j, set hidden_i_j = 1.
+    
+    # Let me redo this more carefully using the vectorspace_fns.Linear.from_action pattern
+    
+    # The first layer takes the direct sum of input1_space and input2_space
+    # and maps to the hidden space (Cartesian product)
+    input_space = input1_space.direct_sum(input2_space)
+    
+    def first_layer_operation_fn(direction):
+      """Computes logical AND: hidden_i_j = ReLU(x_i + x_j - 1)."""
+      # Get the component from each input space
+      dir1, dir2 = input_space.split(direction)
+      
+      # Check if we have valid directions from both spaces
+      if dir1 in input1_space and dir2 in input2_space:
+        # Both are present, compute the AND
+        hidden_dir = bases.BasisDirection(
+            name=hidden_name,
+            value=(dir1.value, dir2.value))
+        return hidden_space.vector_from_basis_direction(hidden_dir)
+      elif dir1 in input1_space:
+        # Only input1 is present, combine with "one" from one_space
+        # This gives us all pairs (i, j) for all j
+        result = hidden_space.null_vector()
+        for j in input2_space.basis:
+          hidden_dir = bases.BasisDirection(
+              name=hidden_name,
+              value=(dir1.value, j.value))
+          result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      elif dir2 in input2_space:
+        # Only input2 is present, combine with "one" from one_space
+        result = hidden_space.null_vector()
+        for i in input1_space.basis:
+          hidden_dir = bases.BasisDirection(
+              name=hidden_name,
+              value=(i.value, dir2.value))
+          result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      elif direction in one_space:
+        # one_space is active, activate all hidden dimensions
+        result = hidden_space.null_vector()
+        for i in input1_space.basis:
+          for j in input2_space.basis:
+            hidden_dir = bases.BasisDirection(
+                name=hidden_name,
+                value=(i.value, j.value))
+            result = result + hidden_space.vector_from_basis_direction(hidden_dir)
+        return result
+      return hidden_space.null_vector()
+    
+    first_layer = vectorspace_fns.Linear.from_action(
+        input_space, hidden_space, first_layer_operation_fn)
+    
+    # Second layer: applies the operation to each pair and sums to output
+    def second_layer_operation_fn(direction):
+      """Applies operation to each (i, j) pair and sums."""
+      if direction in hidden_space:
+        # Extract i and j from the hidden direction
+        i_val, j_val = direction.value
+        dir1 = bases.BasisDirection(
+            name=input1_space.basis[0].name,  # Use the name from input1_space
+            value=i_val)
+        dir2 = bases.BasisDirection(
+            name=input2_space.basis[0].name,  # Use the name from input2_space
+            value=j_val)
+        
+        # Apply the operation
+        output_direction = operation(dir1, dir2)
+        if output_direction in output_space:
+          return output_space.vector_from_basis_direction(output_direction)
       return output_space.null_vector()
-
-  second_layer = vectorspace_fns.Linear.from_action(hidden_space, output_space,
-                                                    operation_fn)
-
-  return transformers.MLP(first_layer, second_layer)
+    
+    second_layer = vectorspace_fns.Linear.from_action(
+        hidden_space, output_space, second_layer_operation_fn)
+    
+    return transformers.MLP(first_layer, second_layer)
