@@ -125,10 +125,7 @@ def project(
   """Creates a projection."""
 
   def action(direction: bases.BasisDirection) -> VectorInBasis:
-    if direction in to_space:
-      return to_space.vector_from_basis_direction(direction)
-    else:
-      return to_space.null_vector()
+    pass
 
   return Linear.from_action(from_space, to_space, action=action)
 
