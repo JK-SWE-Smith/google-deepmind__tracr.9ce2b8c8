@@ -276,56 +276,7 @@ def assemble_craft_model(
   project = lambda space: vectorspace_fns.project(residual_space, space).matrix
 
   for module_name, module in zip(module_names, craft_model.blocks):
-    if isinstance(module, transformers.MLP):
-      hidden_size = module.fst.output_space.num_dims
-      residual_to_fst_input = project(module.fst.input_space)
-      snd_output_to_residual = project(module.snd.output_space).T
-      params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
-          residual_to_fst_input @ module.fst.matrix)
-      params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
-          module.snd.matrix @ snd_output_to_residual)
-    else:  # Attention module
-      query, key, value, linear = [], [], [], []
-      for head in module.as_multi().heads():
-        key_size = head.w_qk.matrix.shape[1]
-        query_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        residual_to_query = project(head.w_qk.left_space)
-        query_mat[:, :key_size] = residual_to_query @ head.w_qk.matrix
-        query.append(query_mat)
-
-        key_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        key_mat[:, :key_size] = project(head.w_qk.right_space)
-        key.append(key_mat)
-
-        value_size = head.w_ov.matrix.shape[1]
-        value_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        residual_to_ov_input = project(head.w_ov.input_space)
-        value_mat[:, :value_size] = residual_to_ov_input @ head.w_ov.matrix
-        value.append(value_mat)
-
-        linear_mat = np.zeros((model_config.key_size, residual_space.num_dims))
-        linear_mat[:value_size, :] = project(head.w_ov.output_space).T
-        linear.append(linear_mat)
-
-      # Fill up heads that are not used with zero weights
-      for _ in range(model_config.num_heads - module.as_multi().num_heads):
-        query.append(np.zeros_like(query[0]))
-        key.append(np.zeros_like(key[0]))
-        value.append(np.zeros_like(value[0]))
-        linear.append(np.zeros_like(linear[0]))
-
-      query = einops.rearrange(query,
-                               "heads input output -> input (heads output)")
-      key = einops.rearrange(key, "heads input output -> input (heads output)")
-      value = einops.rearrange(value,
-                               "heads input output -> input (heads output)")
-      linear = einops.rearrange(linear,
-                                "heads input output -> (heads input) output")
-
-      params[f"{module_name}/query"]["w"][:, :] = query
-      params[f"{module_name}/key"]["w"][:, :] = key
-      params[f"{module_name}/value"]["w"][:, :] = value
-      params[f"{module_name}/linear"]["w"][:, :] = linear
+    pass
 
   params = jax.tree_util.tree_map(jnp.array, params)
   return AssembledTransformerModel(
