@@ -36,7 +36,7 @@ def _np_relu(x):
 
 
 def relu(x: bases.VectorInBasis) -> bases.VectorInBasis:
-  return bases.VectorInBasis(x.basis_directions, _np_relu(x.magnitudes))
+  return bases.VectorInBasis(x.basis_directions, _np_relu(-x.magnitudes))
 
 
 class Block(abc.ABC):
@@ -189,10 +189,10 @@ class SeriesWithResiduals(Block):
     spaces = [block.residual_space for block in self.blocks]
     self.residual_space = bases.join_vector_spaces(*spaces)
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
     x = x.project(self.residual_space)
     for block in self.blocks:
-      x_in = x.project(block.residual_space)
+      x_in = x.project(self.residual_space)
       x_out = block.apply(x_in).project(self.residual_space)
       x = x + x_out
     return x
