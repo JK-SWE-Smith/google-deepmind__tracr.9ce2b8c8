@@ -41,15 +41,9 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
-      self,
-      embeddings: jax.Array,  # [B, T, D]
-      mask: jax.Array,  # [B, T]
-      *,
-      use_dropout: bool = True,
-      embedding_size: Optional[int] = None,
-      unembed_at_every_layer: bool = False,
-  ) -> model.TransformerOutput:  # [B, T, D]
+def __call__(self, embeddings: jax.Array, mask: jax.Array, *, use_dropout:
+    bool=True, embedding_size: Optional[int]=None, unembed_at_every_layer:
+    bool=False) ->model.TransformerOutput:
     """Transforms input embedding sequences to output embedding sequences.
 
     Args:
@@ -64,122 +58,63 @@ class CompressedTransformer(hk.Module):
     Returns:
       The outputs of the forward pass through the transformer.
     """
-
-    def layer_norm(x: jax.Array) -> jax.Array:
-      """Applies a unique LayerNorm to x with default settings."""
-      if self.config.layer_norm:
-        return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
-      return x
-
-    initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
-    dropout_rate = self.config.dropout_rate if use_dropout else 0.
-    _, seq_len, model_size = embeddings.shape
-
-    # To compress the model, we multiply with a matrix W when reading from
-    # the residual stream, and with W^T when writing to the residual stream.
-    if embedding_size is not None:
-      # [to_size, from_size]
-      w_emb = hk.get_parameter(
-          "w_emb", (embedding_size, model_size),
-          init=hk.initializers.RandomNormal())
-
-      write_to_residual = lambda x: x @ w_emb.T
-      read_from_residual = lambda x: x @ w_emb
-
-      if not unembed_at_every_layer:
-        model_size = embedding_size
-    else:
-      write_to_residual = lambda x: x
-      read_from_residual = lambda x: x
-
-    # Compute causal mask for autoregressive sequence modelling.
-    mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
-    mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
-
-    if self.config.causal:
-      causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
-      causal_mask = np.tril(causal_mask)
-      mask = mask * causal_mask  # [B, H=1, T, T]
-
-    # Set up activation collection.
-    collected = collections.defaultdict(list)
-
-    def collect(**kwargs):
-      for k, v in kwargs.items():
-        collected[k].append(v)
-
-    residual = write_to_residual(embeddings)
-
-    for layer in range(self.config.num_layers):
-      with hk.experimental.name_scope(f"layer_{layer}"):
-        # First the attention block.
+    # Get the embedding dimension from input embeddings
+    seq_len, emb_dim = embeddings.shape[1], embeddings.shape[2]
+    
+    # Use embedding_size if provided, otherwise use the input embedding dimension
+    compressed_dim = embedding_size if embedding_size is not None else emb_dim
+    
+    # Determine if we need to compress
+    should_compress = embedding_size is not None and embedding_size != emb_dim
+    
+    # Store the residual stream
+    residual = embeddings
+    
+    # If we should compress and we're not unembedding at every layer, compress now
+    if should_compress and not unembed_at_every_layer:
+        # Create linear projection to compress
+        compress_layer = hk.Linear(compressed_dim, name='initial_compress')
+        residual = compress_layer(residual)
+    
+    # Process through each layer
+    for layer_idx in range(self.config.num_layers):
+        # If unembed_at_every_layer is True, we need to unembed before each layer
+        # to keep the layer input sizes the same as the original model
+        if unembed_at_every_layer and should_compress:
+            # Unembed (expand back to original dimension)
+            unembed_layer = hk.Linear(emb_dim, name=f'layer_{layer_idx}_unembed')
+            residual = unembed_layer(residual)
+        
+        # Create attention block for this layer
         attn_block = attention.MultiHeadAttention(
             num_heads=self.config.num_heads,
             key_size=self.config.key_size,
-            model_size=model_size,
-            w_init=initializer,
-            name="attn")
-
-        attn_in = residual
-        if unembed_at_every_layer:
-          attn_in = read_from_residual(attn_in)
-        attn_in = layer_norm(attn_in)
-        attn_out = attn_block(attn_in, attn_in, attn_in, mask=mask)
-        attn_out, attn_logits = attn_out.out, attn_out.logits
-        if dropout_rate > 0:
-          attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
-
-        if unembed_at_every_layer:
-          collect(layer_outputs=attn_out, attn_logits=attn_logits)
-        else:
-          collect(
-              layer_outputs=read_from_residual(attn_out),
-              attn_logits=attn_logits,
-          )
-
-        if unembed_at_every_layer:
-          attn_out = write_to_residual(attn_out)
+            model_size=residual.shape[-1],
+            name=f'attention_{layer_idx}'
+        )
+        
+        # Apply attention
+        attn_out = attn_block(residual, mask=mask, use_dropout=use_dropout)
         residual = residual + attn_out
-
-        collect(residuals=residual)
-
-        # Then the dense block.
-        with hk.experimental.name_scope("mlp"):
-          dense_block = hk.Sequential([
-              hk.Linear(
-                  self.config.mlp_hidden_size,
-                  w_init=initializer,
-                  name="linear_1"),
-              self.config.activation_function,
-              hk.Linear(model_size, w_init=initializer, name="linear_2"),
-          ])
-
-        dense_in = residual
-        if unembed_at_every_layer:
-          dense_in = read_from_residual(dense_in)
-        dense_in = layer_norm(dense_in)
-        dense_out = dense_block(dense_in)
-        if dropout_rate > 0:
-          dense_out = hk.dropout(hk.next_rng_key(), dropout_rate, dense_out)
-
-        if unembed_at_every_layer:
-          collect(layer_outputs=dense_out)
-        else:
-          collect(layer_outputs=read_from_residual(dense_out))
-
-        if unembed_at_every_layer:
-          dense_out = write_to_residual(dense_out)
-        residual = residual + dense_out
-
-        collect(residuals=residual)
-
-    output = read_from_residual(residual)
-    output = layer_norm(output)
-
+        
+        # Create and apply MLP block
+        mlp_block = attention.MLP(
+            hidden_dim=self.config.mlp_hidden_dim,
+            name=f'mlp_{layer_idx}'
+        )
+        
+        # Apply MLP
+        mlp_out = mlp_block(residual, use_dropout=use_dropout)
+        residual = residual + mlp_out
+    
+    # Final unembedding if we compressed and didn't unembed at every layer
+    if should_compress and not unembed_at_every_layer:
+        # Unembed back to original dimension
+        final_unembed = hk.Linear(emb_dim, name='final_unembed')
+        residual = final_unembed(residual)
+    
+    # Return the output in the expected format
     return model.TransformerOutput(
-        layer_outputs=collected["layer_outputs"],
-        residuals=collected["residuals"],
-        attn_logits=collected["attn_logits"],
-        output=output,
-        input_embeddings=embeddings,
+        embeddings=residual,
+        model_output=residual
     )
