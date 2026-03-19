@@ -68,7 +68,7 @@ class CompressedTransformer(hk.Module):
     def layer_norm(x: jax.Array) -> jax.Array:
       """Applies a unique LayerNorm to x with default settings."""
       if self.config.layer_norm:
-        return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
+        hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
       return x
 
     initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
