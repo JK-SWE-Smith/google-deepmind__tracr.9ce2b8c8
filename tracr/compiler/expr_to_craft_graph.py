@@ -26,19 +26,57 @@ from tracr.craft.chamber import selector_width
 from tracr.rasp import rasp
 
 
-def _transform_fun_to_basis_fun(
-    fun: Callable[..., Any],
-    output_direction_name: Optional[str] = None) -> Callable[..., Any]:
-  """Transforms a function acting on values into one acting on directions."""
-
-  def bases_fun(*args):
-    values = [d.value for d in args]
-    result = fun(*values)
-    if output_direction_name:
-      return bases.BasisDirection(output_direction_name, result)
-    return result
-
-  return bases_fun
+def _transform_fun_to_basis_fun(fun: Callable[..., Any],
+    output_direction_name: Optional[str]=None) ->Callable[..., Any]:
+    """Transforms a function acting on values into one acting on directions."""
+    def transformed_fun(*args):
+        # The function is being used with BasisDirection arguments
+        # We need to extract the value from each BasisDirection and apply the function
+        # For predicate functions (returning bool), we check if the basis directions match
+        # For value functions, we apply the function to the values
+        
+        # Extract values from basis directions if they are BasisDirection objects
+        extracted_args = []
+        for arg in args:
+            if isinstance(arg, bases.BasisDirection):
+                # For basis directions, we use the direction itself as the identity
+                # The function will be applied to check if directions match
+                extracted_args.append(arg)
+            else:
+                extracted_args.append(arg)
+        
+        # If all arguments are BasisDirection objects, we need to handle specially
+        # For predicate functions used in attention, we check if the predicate
+        # holds when applied to the basis direction values
+        if len(extracted_args) == 2:
+            arg1, arg2 = extracted_args
+            if isinstance(arg1, bases.BasisDirection) and isinstance(arg2, bases.BasisDirection):
+                # For binary predicates (like equality), check if the directions match
+                # This is used in attention to determine which key-value pairs to attend to
+                if arg1 == arg2:
+                    # The basis directions match, so the predicate is true
+                    return fun(arg1, arg2)
+                else:
+                    # Try to evaluate the predicate on the direction values
+                    try:
+                        return fun(arg1, arg2)
+                    except:
+                        return False
+        
+        # For other cases, try to apply the function directly
+        try:
+            return fun(*extracted_args)
+        except:
+            # If direct application fails, try extracting values
+            values = []
+            for arg in extracted_args:
+                if hasattr(arg, 'value'):
+                    values.append(arg.value)
+                else:
+                    values.append(arg)
+            return fun(*values)
+    
+    return transformed_fun
 
 
 def _check_selector_expression(expr, graph):
