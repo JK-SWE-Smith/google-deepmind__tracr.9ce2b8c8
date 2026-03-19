@@ -28,7 +28,7 @@ project = vectorspace_fns.project
 
 def _np_softmax(x, axis=-1):
   x_max = np.max(x, axis=axis, keepdims=True)
-  return np.exp(x - x_max) / np.sum(np.exp(x - x_max), axis=axis, keepdims=True)
+  return np.exp(x - x_max) / np.sum(np.exp(x - x_max), axis=axis)
 
 
 def _np_relu(x):
@@ -182,17 +182,24 @@ HalfLayerBlock = Union[MLP, AttentionHead, MultiAttentionHead]
 
 @dataclasses.dataclass
 class SeriesWithResiduals(Block):
-  """A series of blocks with residual connections."""
-  blocks: List[HalfLayerBlock]
+    """A series of blocks with residual connections."""
+    blocks: List[HalfLayerBlock]
 
-  def __post_init__(self):
-    spaces = [block.residual_space for block in self.blocks]
-    self.residual_space = bases.join_vector_spaces(*spaces)
+    def __post_init__(self):
+        """Initialize the series by checking all blocks share the same residual space."""
+        if not self.blocks:
+            raise ValueError("SeriesWithResiduals requires at least one block")
+        
+        # All blocks should have the same residual space
+        self.residual_space = self.blocks[0].residual_space
+        for block in self.blocks[1:]:
+            assert block.residual_space == self.residual_space
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    x = x.project(self.residual_space)
-    for block in self.blocks:
-      x_in = x.project(block.residual_space)
-      x_out = block.apply(x_in).project(self.residual_space)
-      x = x + x_out
-    return x
+    def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+        """Apply blocks sequentially with residual connections."""
+        for block in self.blocks:
+            # Apply the block to get the update
+            update = block.apply(x)
+            # Add residual connection: x = x + update
+            x = x + update
+        return x
