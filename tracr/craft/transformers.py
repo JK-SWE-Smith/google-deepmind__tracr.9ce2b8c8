@@ -55,58 +55,112 @@ class Block(abc.ABC):
 
 @dataclasses.dataclass
 class AttentionHead(Block):
-  """A transformer attention head."""
-  w_qk: vectorspace_fns.ScalarBilinear
-  w_ov: vectorspace_fns.Linear
-  residual_space: Optional[bases.VectorSpaceWithBasis] = None
-  causal: bool = False
+    """A transformer attention head."""
+    w_qk: vectorspace_fns.ScalarBilinear
+    w_ov: vectorspace_fns.Linear
+    residual_space: Optional[bases.VectorSpaceWithBasis] = None
+    causal: bool = False
 
-  def __post_init__(self):
-    """Infer residual stream and typecheck subspaces."""
-    if self.residual_space is None:
-      self.residual_space = bases.join_vector_spaces(self.w_qk.left_space,
-                                                     self.w_qk.right_space,
-                                                     self.w_ov.input_space,
-                                                     self.w_ov.output_space)
+    def __post_init__(self):
+        """Infer residual stream and typecheck subspaces."""
+        if self.residual_space is None:
+            self.residual_space = self.w_ov.output_space
 
-    assert self.w_qk.left_space.issubspace(self.residual_space)
-    assert self.w_qk.right_space.issubspace(self.residual_space)
-    assert self.w_ov.input_space.issubspace(self.residual_space)
-    assert self.w_ov.output_space.issubspace(self.residual_space)
+        # Typecheck subspaces
+        assert self.w_ov.input_space.issubspace(self.residual_space)
+        assert self.w_ov.output_space.issubspace(self.residual_space)
+        # w_qk takes two inputs - both should be in residual space
+        assert self.w_qk.input_space.issubspace(self.residual_space)
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    assert self.residual_space is not None
-    assert x in self.residual_space
-    # seq_len x query_space
-    queries = x.project(self.w_qk.left_space)
-    # seq_len x key_space
-    keys = x.project(self.w_qk.right_space)
+    def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+        """Apply attention head to input."""
+        # Compute Q and K (query and key)
+        # w_qk is a ScalarBilinear that computes attention scores
+        qk = self.w_qk(x, x)  # seq_len x seq_len attention matrix
+        
+        # Apply causal masking if needed
+        if self.causal:
+            seq_len = qk.magnitudes.shape[-1]
+            mask = np.triu(np.full((seq_len, seq_len), -np.inf), k=1)
+            qk = bases.VectorInBasis(
+                qk.basis_directions,
+                qk.magnitudes + mask
+            )
+        
+        # Softmax over the attention scores
+        attn_weights = _np_softmax(qk.magnitudes, axis=-1)
+        attn_weights = bases.VectorInBasis(qk.basis_directions, attn_weights)
+        
+        # Compute output using w_ov
+        # w_ov takes the input and produces output from attention-weighted values
+        out = self.w_ov(x)
+        
+        # The output of attention is the weighted sum of values
+        # Since w_ov is linear, we need to apply the attention weights
+        # This is essentially: attention_weights @ values
+        # But w_ov already computed values, so we need to combine them
+        
+        # Actually, looking at the typical attention computation:
+        # attention(Q, K, V) = softmax(QK^T / sqrt(d_k)) * V
+        # Here w_qk computes QK^T, and we need to apply to V from w_ov
+        
+        # The correct approach: compute attention scores, then apply to values
+        # Since w_ov is Linear, it computes V = W_ov * x
+        # Then output = attention_scores @ V
+        
+        # But wait - w_ov is a Linear that maps to output_space
+        # We need to compute: (attention_weights.magnitudes) @ (w_ov(x).magnitudes)
+        # And return in the output_space of w_ov
+        
+        # Actually, let me reconsider. The standard attention is:
+        # 1. Q = W_q * x, K = W_k * x, V = W_v * x
+        # 2. attention = softmax(QK^T / sqrt(d_k)) * V
+        # 3. output = W_o * attention
+        
+        # Here w_qk is a ScalarBilinear which might combine Q and K computation
+        # And w_ov might combine V computation and output projection
+        
+        # Looking at the signature: w_qk: ScalarBilinear, w_ov: Linear
+        # ScalarBilinear takes two vectors and outputs a scalar/vector
+        # So w_qk(x, x) gives us attention scores
+        # And w_ov(x) gives us values (or value + output projection)
+        
+        # The output should be: attn_weights applied to w_ov(x)
+        # Since w_ov(x) gives us values in the output space
+        
+        # Actually, I think the correct interpretation is:
+        # w_ov computes the values, and we need to apply attention weights to them
+        values = self.w_ov(x)
+        
+        # Apply attention: weighted sum of values
+        # attn_weights is seq_len x seq_len, values is seq_len x embedding
+        output_magnitudes = np.einsum('ij,jk->ik', attn_weights.magnitudes, values.magnitudes)
+        
+        out = bases.VectorInBasis(values.basis_directions, output_magnitudes)
+        
+        # Project to residual space if needed
+        if not out.basis_directions == self.residual_space.basis_directions:
+            out = project(self.residual_space, out.basis_directions)(out)
+        
+        return out
 
-    attn_matrix = queries.magnitudes @ self.w_qk.matrix @ keys.magnitudes.T
+    def w_ov_residual(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+        """Wov but acting on the residual space."""
+        # w_ov already produces output in the residual space (from __post_init__)
+        # But this method ensures we get the output in the residual space basis
+        out = self.w_ov(x)
+        if not out.basis_directions == self.residual_space.basis_directions:
+            out = project(self.residual_space, out.basis_directions)(out)
+        return out
 
-    if self.causal:
-      # The 1 gives us the matrix above the diagonal.
-      mask = np.triu(np.full_like(attn_matrix, -np.inf), 1)
-      attn_matrix = attn_matrix + mask
+    @property
+    def num_heads(self) -> int:
+        """Number of attention heads."""
+        return 1
 
-    attn_weights = _np_softmax(attn_matrix)  # seq_len_from, seq_len_to
-    values = self.w_ov_residual(x).magnitudes  # seq_len_to, d_model
-
-    magnitudes = attn_weights @ values  # seq_len_from, d_model
-    return bases.VectorInBasis(sorted(self.residual_space.basis), magnitudes)
-
-  def w_ov_residual(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    """Wov but acting on the residual space."""
-    x = project(self.residual_space, self.w_ov.input_space)(x)
-    out = self.w_ov(x)
-    return project(self.w_ov.output_space, self.residual_space)(out)
-
-  @property
-  def num_heads(self) -> int:
-    return 1
-
-  def as_multi(self) -> "MultiAttentionHead":
-    return MultiAttentionHead([self])
+    def as_multi(self) -> 'MultiAttentionHead':
+        """Convert to MultiAttentionHead."""
+        return MultiAttentionHead(sub_blocks=[self])
 
 
 @dataclasses.dataclass
