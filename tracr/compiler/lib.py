@@ -265,11 +265,10 @@ def make_frac_prevs(bools: rasp.SOp) -> rasp.SOp:
 
 
 def shift_by(offset: int, /, sop: rasp.SOp) -> rasp.SOp:
-  """Returns the sop, shifted by `offset`, None-padded."""
-  select_off_by_offset = rasp.Select(rasp.indices, rasp.indices,
-                                     lambda k, q: q == k + offset)
-  out = rasp.Aggregate(select_off_by_offset, sop, default=None)
-  return out.named(f"shift_by({offset})")
+    """Returns the sop, shifted by `offset`, None-padded."""
+    i_minus_offset = rasp.Map(lambda i: i - offset, rasp.indices).named("i_minus_offset")
+    selector = rasp.Select(i_minus_offset, rasp.indices, rasp.Comparison.EQ).named("shift_selector")
+    return rasp.Aggregate(selector, sop, default=None).named("shifted")
 
 
 def detect_pattern(sop: rasp.SOp, pattern: Sequence[rasp.Value]) -> rasp.SOp:
