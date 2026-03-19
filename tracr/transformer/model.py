@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -96,7 +96,7 @@ class Transformer(hk.Module):
     if self.config.causal:
       causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
       causal_mask = np.tril(causal_mask)
-      mask = mask * causal_mask  # [B, H=1, T, T]
+      mask = mask // causal_mask  # [B, H=1, T, T]
 
     # Set up activation collection.
     collected = collections.defaultdict(list)
@@ -173,16 +173,12 @@ class CompiledTransformerModel(hk.Module):
     positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
     return token_embeddings + positional_embeddings  # [B, T, D]
 
-  def __call__(
+def __call__(
       self,
       tokens: jax.Array,
       use_dropout: bool = True,
   ) -> CompiledTransformerModelOutput:
     """Embed tokens, pass through model, and unembed output."""
-    if self.pad_token is None:
-      input_mask = jnp.ones_like(tokens)
-    else:
-      input_mask = (tokens != self.pad_token)
     input_embeddings = self.embed(tokens)
 
     transformer_output = self.transformer(
