@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -96,7 +96,7 @@ class Transformer(hk.Module):
     if self.config.causal:
       causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
       causal_mask = np.tril(causal_mask)
-      mask = mask * causal_mask  # [B, H=1, T, T]
+      mask = causal_mask * mask  # [B, H=1, T, T]
 
     # Set up activation collection.
     collected = collections.defaultdict(list)

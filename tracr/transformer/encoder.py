@@ -58,7 +58,8 @@ class NumericalEncoder(Encoder):
   def encode(self, inputs: List[float]) -> List[float]:
     return inputs
 
-  def decode(self, encodings: List[float]) -> List[float]:
+def decode(self, encodings: List[float]) ->List[float]:
+    """TODO: Implement this function"""
     return encodings
 
 
