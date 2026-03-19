@@ -28,7 +28,7 @@ project = vectorspace_fns.project
 
 def _np_softmax(x, axis=-1):
   x_max = np.max(x, axis=axis, keepdims=True)
-  return np.exp(x - x_max) / np.sum(np.exp(x - x_max), axis=axis, keepdims=True)
+  return np.exp(x - x_max) / np.sum(np.exp(x - x_max), axis=axis)
 
 
 def _np_relu(x):
