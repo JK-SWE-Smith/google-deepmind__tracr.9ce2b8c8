@@ -122,6 +122,10 @@ def add_craft_components_to_rasp_graph(
             hidden_name=f"_hidden_{expr.label}_",
             large_number=mlp_exactness)
       elif rasp.is_numerical(inner_expr) and rasp.is_numerical(expr):
+        raise NotImplementedError("Map does no support "
+                                  f"in_type '{inner_expr.type}' and"
+                                  f" out_type '{expr.type}'!")
+      else:
         block = numerical_mlp.map_numerical_mlp(
             f=expr.f,
             input_space=input_space,
@@ -130,10 +134,6 @@ def add_craft_components_to_rasp_graph(
             one_space=one_space,
             hidden_name=f"_hidden_{expr.label}_",
             large_number=mlp_exactness)
-      else:
-        raise NotImplementedError("Map does no support "
-                                  f"in_type '{inner_expr.type}' and"
-                                  f" out_type '{expr.type}'!")
 
     elif isinstance(expr, rasp.SequenceMap):
       fst_expr, fst_node = expr.fst, graph.nodes[expr.fst.label]
@@ -246,6 +246,9 @@ def add_craft_components_to_rasp_graph(
           use_bos_for_default_output=True,
           softmax_coldness=100)
     elif isinstance(expr, rasp.SelectorWidth):
+      raise NotImplementedError(f"Expression {expr} cannot be translated to "
+                                "a model component.")
+    else:
       sel_expr = expr.selector
       queries = graph.nodes[sel_expr.queries.label]
       keys = graph.nodes[sel_expr.keys.label]
@@ -277,8 +280,5 @@ def add_craft_components_to_rasp_graph(
           softmax_coldness=100,
           mlp_large_number=mlp_exactness,
           label=expr.label)
-    else:
-      raise NotImplementedError(f"Expression {expr} cannot be translated to "
-                                "a model component.")
 
     graph.nodes[node_id][nodes.MODEL_BLOCK] = block
