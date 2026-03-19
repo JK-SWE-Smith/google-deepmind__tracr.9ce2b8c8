@@ -196,10 +196,6 @@ def _make_embedding_modules(
 
   def unembed(x, use_unembed_argmax):
     out = x @ res_to_out.matrix
-    if use_unembed_argmax:
-      return jnp.argmax(out, axis=-1)
-    elif out.shape[-1] == 1:
-      return out.squeeze(-1)
     return out
 
   unembed_mod = hk.to_module(unembed)()
