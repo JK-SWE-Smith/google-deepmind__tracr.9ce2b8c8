@@ -229,6 +229,46 @@ def map_numerical_to_categorical_mlp(
     large_number: float = 100,
     hidden_name: bases.Name = "__hidden__",
 ) -> transformers.MLP:
+
+  def second_layer_action(
+      direction: bases.BasisDirection,
+  ) -> bases.VectorInBasis:
+    """Computes output value and returns corresponding output direction."""
+    if direction.name == f"{hidden_name}start":
+      return vec_by_out_val[discretising_layer.output_values[0]]
+    else:
+      k, i = direction.value
+      # add hidden_k_0 and subtract hidden_k_1
+      sign = {0: 1, 1: -1}[i]
+      out_k = discretising_layer.output_values[k]
+      out_k_m_1 = discretising_layer.output_values[k - 1]
+      return sign * (vec_by_out_val[out_k] - vec_by_out_val[out_k_m_1])
+
+  input_space = bases.join_vector_spaces(input_space, one_space)
+
+  vec_by_out_val = dict()
+
+  return transformers.MLP(first_layer, second_layer)
+  for d in output_space.basis:
+    # TODO(b/255937603): Do a similar assert in other places where we expect
+    # categorical basis directions to encode values.
+    assert (
+        d.value is not None
+    ), "output directions need to encode possible output values"
+    vec_by_out_val[d.value] = output_space.vector_from_basis_direction(d)
+
+  first_layer = vectorspace_fns.Linear.from_action(
+      input_space, discretising_layer.hidden_space, discretising_layer.action
+  )
+
+  discretising_layer = _get_discretising_layer(
+      input_value_set=input_value_set,
+      f=f,
+      hidden_name=hidden_name,
+      one_direction=one_space.basis[0],
+      large_number=large_number,
+  )
+  bases.ensure_dims(input_space, num_dims=1, name="input_space")
   """Returns an MLP to compute f(x) from a numerical to a categorical variable.
 
   Uses a set of possible output values, and rounds f(x) to the closest value
@@ -246,27 +286,11 @@ def map_numerical_to_categorical_mlp(
     large_number: Large number L that determines accuracy of the computation.
     hidden_name: Name for hidden dimensions.
   """
-  bases.ensure_dims(input_space, num_dims=1, name="input_space")
-  bases.ensure_dims(one_space, num_dims=1, name="one_space")
 
-  input_space = bases.join_vector_spaces(input_space, one_space)
-
-  vec_by_out_val = dict()
-  for d in output_space.basis:
-    # TODO(b/255937603): Do a similar assert in other places where we expect
-    # categorical basis directions to encode values.
-    assert (
-        d.value is not None
-    ), "output directions need to encode possible output values"
-    vec_by_out_val[d.value] = output_space.vector_from_basis_direction(d)
-
-  discretising_layer = _get_discretising_layer(
-      input_value_set=input_value_set,
-      f=f,
-      hidden_name=hidden_name,
-      one_direction=one_space.basis[0],
-      large_number=large_number,
+  second_layer = vectorspace_fns.Linear.from_action(
+      discretising_layer.hidden_space, output_space, second_layer_action
   )
+  bases.ensure_dims(one_space, num_dims=1, name="one_space")
 
   assert set(discretising_layer.output_values).issubset(
       set(vec_by_out_val.keys())
@@ -275,30 +299,6 @@ def map_numerical_to_categorical_mlp(
       f" {set(discretising_layer.output_values)}, vec_by_out_val:"
       f" {set(vec_by_out_val.keys())}"
   )
-
-  first_layer = vectorspace_fns.Linear.from_action(
-      input_space, discretising_layer.hidden_space, discretising_layer.action
-  )
-
-  def second_layer_action(
-      direction: bases.BasisDirection,
-  ) -> bases.VectorInBasis:
-    """Computes output value and returns corresponding output direction."""
-    if direction.name == f"{hidden_name}start":
-      return vec_by_out_val[discretising_layer.output_values[0]]
-    else:
-      k, i = direction.value
-      # add hidden_k_0 and subtract hidden_k_1
-      sign = {0: 1, 1: -1}[i]
-      out_k = discretising_layer.output_values[k]
-      out_k_m_1 = discretising_layer.output_values[k - 1]
-      return sign * (vec_by_out_val[out_k] - vec_by_out_val[out_k_m_1])
-
-  second_layer = vectorspace_fns.Linear.from_action(
-      discretising_layer.hidden_space, output_space, second_layer_action
-  )
-
-  return transformers.MLP(first_layer, second_layer)
 
 
 def linear_sequence_map_numerical_mlp(
