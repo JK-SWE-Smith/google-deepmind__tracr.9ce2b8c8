@@ -35,8 +35,9 @@ def _np_relu(x):
   return np.where(x > 0, x, 0)
 
 
-def relu(x: bases.VectorInBasis) -> bases.VectorInBasis:
-  return bases.VectorInBasis(x.basis_directions, _np_relu(x.magnitudes))
+def relu(x: bases.VectorInBasis) ->bases.VectorInBasis:
+    """Applies ReLU activation to a VectorInBasis."""
+    return bases.VectorInBasis(x.basis, _np_relu(x.magnitudes))
 
 
 class Block(abc.ABC):
@@ -189,10 +190,22 @@ class SeriesWithResiduals(Block):
     spaces = [block.residual_space for block in self.blocks]
     self.residual_space = bases.join_vector_spaces(*spaces)
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    x = x.project(self.residual_space)
+def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+    """Applies a series of blocks with residual connections.
+    
+    Args:
+      x: Input vector in the residual space.
+    
+    Returns:
+      Output vector after applying all blocks with residual connections.
+    """
+    assert self.residual_space is not None
+    assert x in self.residual_space
+    
     for block in self.blocks:
-      x_in = x.project(block.residual_space)
-      x_out = block.apply(x_in).project(self.residual_space)
-      x = x + x_out
+      # Apply the block to the current input
+      block_output = block.apply(x)
+      # Add residual connection: output = block(x) + x
+      x = block_output + x
+    
     return x
