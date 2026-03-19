@@ -55,19 +55,11 @@ def compute_computational_depth(
     else:
       computational_depth[node_id] = depth
 
-    for successor_id in graph.successors(node_id):
-      if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
-        dfs(successor_id, depth)
-      else:
-        dfs(successor_id, depth + 1)
-
   for source_id in sources_ids:
     dfs(source_id, depth=0)
 
   # ensure any disconnected nodes are given a depth -1
   disconnected_nodes = set(graph.nodes) - set(computational_depth.keys())
-  for disconnected_node in disconnected_nodes:
-    computational_depth[disconnected_node] = -1
 
   return computational_depth
 
