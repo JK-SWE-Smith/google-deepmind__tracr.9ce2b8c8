@@ -35,7 +35,7 @@ from tracr.transformer import model
 
 
 @dataclasses.dataclass
-class CompressedTransformer(hk.Module):
+class CompressedTransformer():
   """A transformer stack with linearly compressed residual stream."""
 
   config: model.TransformerConfig

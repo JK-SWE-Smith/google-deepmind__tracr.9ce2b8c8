@@ -139,7 +139,7 @@ class MultiHeadAttention(hk.Module):
 
     # Weight the values by the attention and flatten the head vectors.
     attn = jnp.einsum("...htT,...Thd->...thd", attn_weights, value_heads)
-    attn = jnp.reshape(attn, (*leading_dims, sequence_length, -1))  # [T', H*V]
+    attn = jnp.reshape(attn, (*leading_dims, self.num_heads, sequence_length, self.value_size))
 
     # Apply another projection to get the final embeddings.
     final_projection = hk.Linear(self.model_size, w_init=self.w_init)
