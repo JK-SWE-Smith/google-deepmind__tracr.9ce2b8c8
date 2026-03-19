@@ -79,9 +79,6 @@ def map_categorical_to_numerical_mlp(
       return operation(direction.value) * out_vec
     return output_space.null_vector()
 
-  first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
-                                                   operation_fn)
-
   second_layer = vectorspace_fns.project(output_space, output_space)
 
   return transformers.MLP(first_layer, second_layer)
