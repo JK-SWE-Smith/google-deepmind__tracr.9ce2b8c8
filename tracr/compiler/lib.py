@@ -242,7 +242,7 @@ def make_sort_freq(max_seq_len: int) -> rasp.SOp:
 
 
 def make_frac_prevs(bools: rasp.SOp) -> rasp.SOp:
-  """Count the fraction of previous tokens where a specific condition was True.
+    """Count the fraction of previous tokens where a specific condition was True.
 
    (As implemented in the RASP paper.)
 
@@ -258,18 +258,27 @@ def make_frac_prevs(bools: rasp.SOp) -> rasp.SOp:
     frac_prevs: SOp mapping an input to a sequence, where every element
       is the fraction of previous "True" tokens.
   """
-  bools = rasp.numerical(bools)
-  prevs = rasp.Select(rasp.indices, rasp.indices, rasp.Comparison.LEQ)
-  return rasp.numerical(rasp.Aggregate(prevs, bools,
-                                       default=0)).named("frac_prevs")
+    # Convert boolean SOp to numerical (0/1)
+    numerical_bools = rasp.numerical(bools)
+    
+    # Create a selector that selects all previous tokens (including current)
+    # For each index i, select all indices j <= i
+    selector = rasp.Select(rasp.indices, rasp.indices, lambda k, q: k <= q).named("prefix_selector")
+    
+    # Aggregate the numerical values to get the cumulative sum
+    prefix_sum = rasp.Aggregate(selector, numerical_bools).named("prefix_sum")
+    
+    # Compute the fraction: prefix_sum / (index + 1)
+    fraction = rasp.Map(lambda s, i: s / (i + 1), prefix_sum, rasp.indices).named("frac_prevs")
+    
+    return fraction
 
 
 def shift_by(offset: int, /, sop: rasp.SOp) -> rasp.SOp:
-  """Returns the sop, shifted by `offset`, None-padded."""
-  select_off_by_offset = rasp.Select(rasp.indices, rasp.indices,
-                                     lambda k, q: q == k + offset)
-  out = rasp.Aggregate(select_off_by_offset, sop, default=None)
-  return out.named(f"shift_by({offset})")
+    """Returns the sop, shifted by `offset`, None-padded."""
+    i_minus_offset = rasp.Map(lambda i: i - offset, rasp.indices).named("i_minus_offset")
+    selector = rasp.Select(i_minus_offset, rasp.indices, rasp.Comparison.EQ).named("shift_selector")
+    return rasp.Aggregate(selector, sop, default=None).named("shifted")
 
 
 def detect_pattern(sop: rasp.SOp, pattern: Sequence[rasp.Value]) -> rasp.SOp:
