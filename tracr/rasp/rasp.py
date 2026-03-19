@@ -939,12 +939,12 @@ def _mean(xs: Sequence[VT], default: VT) -> VT:
   elif len(xs) == 1:
     return xs[0]
   elif all(isinstance(x, (int, bool, float)) for x in xs):
-    return sum(xs) / len(xs)
-  else:
     raise ValueError(
         "Only types int, bool, and float are supported for aggregation. "
         f"Received sequence: {xs}"
     )
+  else:
+    return sum(xs) / len(xs)
 
 
 def _raise_not_implemented(expr: RASPExpr, xs: Sequence[Value]):
