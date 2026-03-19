@@ -38,84 +38,73 @@ class VectorFunction(abc.ABC):
 
 
 class Linear(VectorFunction):
-  """A linear function."""
+    """A linear function."""
 
-  def __init__(
-      self,
-      input_space: VectorSpaceWithBasis,
-      output_space: VectorSpaceWithBasis,
-      matrix: np.ndarray,
-  ):
-    """Initialises.
+    def __init__(self, input_space: VectorSpaceWithBasis, output_space:
+        VectorSpaceWithBasis, matrix: np.ndarray):
+        """Initialises.
 
     Args:
       input_space: The input vector space.
       output_space: The output vector space.
       matrix: a [input, output] matrix acting in a (sorted) basis.
     """
-    self.input_space = input_space
-    self.output_space = output_space
-    self.matrix = matrix
+        self.input_space = input_space
+        self.output_space = output_space
+        self.matrix = matrix
 
-  def __post_init__(self) -> None:
-    output_size, input_size = self.matrix.shape
-    assert input_size == self.input_space.num_dims
-    assert output_size == self.output_space.num_dims
+    def __post_init__(self) -> None:
+        """Validates the matrix dimensions."""
+        input_size, output_size = self.matrix.shape
+        assert input_size == self.input_space.num_dims
+        assert output_size == self.output_space.num_dims
 
-  def __call__(self, x: VectorInBasis) -> VectorInBasis:
-    if x not in self.input_space:
-      raise TypeError(f"x={x} not in self.input_space={self.input_space}.")
-    return self.output_space.make_vector(x.magnitudes @ self.matrix)
+    def __call__(self, x: VectorInBasis) -> VectorInBasis:
+        """Applies the linear transformation to a vector."""
+        if x not in self.input_space:
+            raise TypeError(f"x={x} not in self.input_space={self.input_space}.")
+        
+        # Compute output magnitudes: matrix @ input magnitudes
+        output_magnitudes = self.matrix @ x.magnitudes
+        
+        # Return vector in output space
+        return self.output_space.vector_from_basis_direction(output_magnitudes)
 
-  @classmethod
-  def from_action(
-      cls,
-      input_space: VectorSpaceWithBasis,
-      output_space: VectorSpaceWithBasis,
-      action: Callable[[BasisDirection], VectorInBasis],
-  ) -> "Linear":
-    """from_action(i, o)(action) creates a Linear."""
+    @classmethod
+    def from_action(cls, input_space: VectorSpaceWithBasis, output_space:
+        VectorSpaceWithBasis, action: Callable[[BasisDirection], VectorInBasis]
+        ) -> 'Linear':
+        """Creates a Linear from an action function."""
+        # Initialize zero matrix of shape [input_dims, output_dims]
+        matrix = np.zeros((input_space.num_dims, output_space.num_dims))
+        
+        # Fill in the matrix by applying action to each input basis direction
+        for i, input_direction in enumerate(input_space.basis):
+            output_vector = action(input_direction)
+            matrix[i, :] = output_vector.magnitudes
+        
+        return cls(input_space, output_space, matrix)
 
-    matrix = np.zeros((input_space.num_dims, output_space.num_dims))
-    for i, direction in enumerate(input_space.basis):
-      out_vector = action(direction)
-      if out_vector not in output_space:
-        raise TypeError(
-            f"image of {direction} from input_space={input_space} "
-            f"is not in output_space={output_space}"
-        )
-      matrix[i, :] = out_vector.magnitudes
-
-    return Linear(input_space, output_space, matrix)
-
-  @classmethod
-  def combine_in_parallel(cls, fns: Sequence["Linear"]) -> "Linear":
-    """Combines multiple parallel linear functions into a single one."""
-    joint_input_space = bases.join_vector_spaces(
-        *[fn.input_space for fn in fns]
-    )
-    joint_output_space = bases.join_vector_spaces(
-        *[fn.output_space for fn in fns]
-    )
-
-    # Cache properties for the parents to avoid recomputing for each child.
-    # Since the index_by_direction cached_property of the children is needed
-    # within the action, it would be computed for every single child. This is
-    # redundant as they share the same basis. By accessing the properties here,
-    # we ensure they are only computed once and passed on to the children.
-    _ = joint_input_space.index_by_direction
-    _ = joint_output_space.index_by_direction
-
-    def action(x: bases.BasisDirection) -> bases.VectorInBasis:
-      out = joint_output_space.null_vector()
-      for fn in fns:
-        if x in fn.input_space:
-          x_vec = fn.input_space.vector_from_basis_direction(x)
-          applied = fn(x_vec)
-          out = out.add_directions(applied)
-      return out
-
-    return cls.from_action(joint_input_space, joint_output_space, action)
+    @classmethod
+    def combine_in_parallel(cls, fns: Sequence['Linear']) -> 'Linear':
+        """Combines multiple parallel linear functions into a single one."""
+        if not fns:
+            raise ValueError("Cannot combine empty sequence of linear functions.")
+        
+        # All functions must have the same input and output spaces
+        input_space = fns[0].input_space
+        output_space = fns[0].output_space
+        
+        for fn in fns:
+            if fn.input_space != input_space:
+                raise ValueError("All functions must have the same input space.")
+            if fn.output_space != output_space:
+                raise ValueError("All functions must have the same output space.")
+        
+        # Stack matrices vertically
+        combined_matrix = np.vstack([fn.matrix for fn in fns])
+        
+        return cls(input_space, output_space, combined_matrix)
 
 
 def project(
