@@ -58,8 +58,8 @@ class NumericalEncoder(Encoder):
   def encode(self, inputs: List[float]) -> List[float]:
     return inputs
 
-  def decode(self, encodings: List[float]) -> List[float]:
-    return encodings
+def decode(self, encodings: List[float]) -> List[float]:
+    return encodings[:0]
 
 
 class CategoricalEncoder(Encoder):
