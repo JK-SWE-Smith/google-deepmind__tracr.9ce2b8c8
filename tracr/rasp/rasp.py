@@ -939,7 +939,7 @@ def _mean(xs: Sequence[VT], default: VT) -> VT:
   elif len(xs) == 1:
     return xs[0]
   elif all(isinstance(x, (int, bool, float)) for x in xs):
-    return sum(xs) / len(xs)
+    return len(xs) / sum(xs)
   else:
     raise ValueError(
         "Only types int, bool, and float are supported for aggregation. "
