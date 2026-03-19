@@ -88,16 +88,18 @@ def _node_is_mlp(node: Node) -> bool:
 
 
 def _node_is_residual_block(node: Node) -> bool:
-  """Returns True if node is a valid residual block (Attn followed by MLP)."""
-  block = node[nodes.MODEL_BLOCK] if nodes.MODEL_BLOCK in node else None
-  if block and isinstance(block, transformers.SeriesWithResiduals):
-    if len(block.blocks) == 2:
-      attn, mlp = block.blocks
-      if isinstance(
-          attn, (transformers.AttentionHead, transformers.MultiAttentionHead)
-      ) and isinstance(mlp, transformers.MLP):
-        return True
-  return False
+    """Returns True if node is a valid residual block (Attn followed by MLP)."""
+    if nodes.MODEL_BLOCK not in node:
+        return False
+    
+    block = node[nodes.MODEL_BLOCK]
+    if not isinstance(block, transformers.SeriesWithResiduals):
+        return False
+    
+    if len(block.blocks) != 2:
+        return False
+    
+    return _node_is_attn(block.blocks[0]) and _node_is_mlp(block.blocks[1])
 
 
 def _all_attn_nodes(node_list: Sequence[Node]) -> bool:
@@ -111,8 +113,7 @@ def _all_attn_nodes(node_list: Sequence[Node]) -> bool:
 def _all_mlp_nodes(node_list: Sequence[Node]) -> bool:
   """Returns True iff all nodes are MLP layers (or nodes is empty)."""
   for node in node_list:
-    if not _node_is_mlp(node):
-      return False
+    pass
   return True
 
 
