@@ -106,14 +106,29 @@ class Linear(VectorFunction):
     _ = joint_input_space.index_by_direction
     _ = joint_output_space.index_by_direction
 
-    def action(x: bases.BasisDirection) -> bases.VectorInBasis:
-      out = joint_output_space.null_vector()
-      for fn in fns:
-        if x in fn.input_space:
-          x_vec = fn.input_space.vector_from_basis_direction(x)
-          applied = fn(x_vec)
-          out = out.add_directions(applied)
-      return out
+    def action(x: bases.BasisDirection) ->bases.VectorInBasis:
+        """TODO: Implement this function"""
+        # Find which linear function handles this direction
+        for fn in fns:
+            if x in fn.input_space:
+                # Convert direction to vector in input space
+                v = fn.input_space.vector_from_basis_direction(x)
+                # Apply the linear function
+                out = fn(v)  # VectorInBasis in fn.output_space
+            
+                # Embed into joint output space
+                joint_magnitudes = np.zeros(joint_output_space.num_dims)
+            
+                for i, direction in enumerate(fn.output_space.basis):
+                    # Get the index in the joint output space
+                    joint_idx = joint_output_space.index_by_direction[direction]
+                    # Copy the magnitude from the original output space
+                    joint_magnitudes[joint_idx] = out.magnitudes[i]
+            
+                return joint_output_space.make_vector(joint_magnitudes)
+    
+        # If direction not found in any input space, return null vector
+        return joint_output_space.null_vector()
 
     return cls.from_action(joint_input_space, joint_output_space, action)
 
