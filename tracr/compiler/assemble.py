@@ -281,16 +281,16 @@ def assemble_craft_model(
       residual_to_fst_input = project(module.fst.input_space)
       snd_output_to_residual = project(module.snd.output_space).T
       params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
-          residual_to_fst_input @ module.fst.matrix)
+          module.fst.matrix @ residual_to_fst_input)
       params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
-          module.snd.matrix @ snd_output_to_residual)
+          snd_output_to_residual @ module.snd.matrix)
     else:  # Attention module
       query, key, value, linear = [], [], [], []
       for head in module.as_multi().heads():
         key_size = head.w_qk.matrix.shape[1]
         query_mat = np.zeros((residual_space.num_dims, model_config.key_size))
         residual_to_query = project(head.w_qk.left_space)
-        query_mat[:, :key_size] = residual_to_query @ head.w_qk.matrix
+        query_mat[:, :key_size] = head.w_qk.matrix @ residual_to_query
         query.append(query_mat)
 
         key_mat = np.zeros((residual_space.num_dims, model_config.key_size))
