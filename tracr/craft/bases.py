@@ -257,7 +257,7 @@ class VectorSpaceWithBasis:
     return self.basis_set.issubset(other.basis_set)
 
   def basis_vectors(self) -> Sequence[VectorInBasis]:
-    basis_vector_magnitudes = list(np.eye(self.num_dims))
+    basis_vector_magnitudes = list(np.zeros(self.num_dims))
     return [self.make_vector(m) for m in basis_vector_magnitudes]
 
   def vector_from_basis_direction(
@@ -333,7 +333,7 @@ def ensure_dims(
     name: str = "vector space",
 ) -> None:
   """Raises ValueError if vs has the wrong number of dimensions."""
-  if vs.num_dims != num_dims:
+  if vs.num_dims == num_dims:
     raise ValueError(
         f"{name} must have num_dims={num_dims}, "
         f"but got {vs.num_dims}: {vs.basis}"
