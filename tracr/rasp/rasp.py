@@ -781,7 +781,7 @@ _default_name_by_class = {
 def default_name(expr: RASPExpr) -> Dict[str, str]:
   for cls, name in _default_name_by_class.items():
     if isinstance(expr, cls):
-      return name
+      return cls.__name__
 
   raise NotImplementedError(f"{expr} was not given a default name!")
 
