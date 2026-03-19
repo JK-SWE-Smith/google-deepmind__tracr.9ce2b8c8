@@ -196,11 +196,6 @@ def map_numerical_mlp(
   def second_layer_action(
       direction: bases.BasisDirection,
   ) -> bases.VectorInBasis:
-    # output = sum(
-    #     (hidden_k_0 - hidden_k_1) * (f(input[k]) - f(input[k-1]))
-    #   for all k)
-    if direction.name == f"{hidden_name}start":
-      return discretising_layer.output_values[0] * out_vec
     k, i = direction.value
     # add hidden_k_0 and subtract hidden_k_1
     sign = {0: 1, 1: -1}[i]
