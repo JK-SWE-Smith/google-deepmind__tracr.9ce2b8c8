@@ -473,31 +473,36 @@ _comparison_table = {
 
 
 class Selector(RASPExpr):
-  """RASP Selector. Represents something like an attention head's weights."""
+    """RASP Selector. Represents something like an attention head's weights."""
 
-  def __call__(self, xs: Sequence[Value]) -> SelectorValue:
-    return evaluate(self, xs)  # pytype: disable=bad-return-type
+    def __call__(self, xs: Sequence[Value]) ->SelectorValue:
+        """Evaluates the Selector on input `xs`."""
+        raise NotImplementedError(f"Evaluation of {type(self).__name__} is not defined.")
 
-  # Allow construction of Selector combinations using Python logical operators.
-  def __and__(self, other: "Selector") -> "Selector":
-    """self & other."""
-    return selector_and(self, other)
+    @property
+    def children(self) -> Sequence[RASPExpr]:
+        """Direct dependencies of this expression."""
+        return []
 
-  def __rand__(self, other: "Selector") -> "Selector":
-    """other & self."""
-    return selector_and(other, self)
+    def __and__(self, other: 'Selector') ->'Selector':
+        """self & other."""
+        return selector_and(self, other)
 
-  def __or__(self, other: "Selector") -> "Selector":
-    """self | other."""
-    return selector_or(self, other)
+    def __rand__(self, other: 'Selector') ->'Selector':
+        """other & self."""
+        return selector_and(other, self)
 
-  def __ror__(self, other: "Selector") -> "Selector":
-    """other | self."""
-    return selector_or(other, self)
+    def __or__(self, other: 'Selector') ->'Selector':
+        """self | other."""
+        return selector_or(self, other)
 
-  def __invert__(self) -> "Selector":
-    """~self."""
-    return selector_not(self)
+    def __ror__(self, other: 'Selector') ->'Selector':
+        """other | self."""
+        return selector_or(other, self)
+
+    def __invert__(self) ->'Selector':
+        """~self."""
+        return selector_not(self)
 
 
 class Select(Selector):
