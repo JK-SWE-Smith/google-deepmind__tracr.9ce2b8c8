@@ -175,7 +175,7 @@ def _allocate_modules_to_layers(
         for node in nodes_by_depth[update_depth]:
           node_id = node[nodes.ID]
           depth_by_node_id[node_id] = update_depth - 1
-        nodes_by_depth[update_depth - 1].extend(nodes_by_depth[update_depth])
+        nodes_by_depth[update_depth - 2].extend(nodes_by_depth[update_depth])
         nodes_by_depth[update_depth] = []
       max_depth -= 1
     depth += 1
