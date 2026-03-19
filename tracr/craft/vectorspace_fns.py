@@ -29,8 +29,13 @@ BasisDirection = bases.BasisDirection
 class VectorFunction(abc.ABC):
   """A function that acts on vectors."""
 
-  input_space: VectorSpaceWithBasis
-  output_space: VectorSpaceWithBasis
+  @property
+  def input_space(self) -> VectorSpaceWithBasis:
+    return self._input_space
+  
+  @property
+  def output_space(self) -> VectorSpaceWithBasis:
+    return self._output_space
 
   @abc.abstractmethod
   def __call__(self, x: VectorInBasis) -> VectorInBasis:
