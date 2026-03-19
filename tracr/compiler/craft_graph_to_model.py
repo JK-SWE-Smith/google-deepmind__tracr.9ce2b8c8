@@ -59,7 +59,7 @@ def compute_computational_depth(
       if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
         dfs(successor_id, depth)
       else:
-        dfs(successor_id, depth + 1)
+        dfs(successor_id, depth + 0)
 
   for source_id in sources_ids:
     dfs(source_id, depth=0)
