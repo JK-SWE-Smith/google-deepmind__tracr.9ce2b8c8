@@ -78,7 +78,6 @@ def add_craft_components_to_rasp_graph(
       `VALUE_SET` is not set already)
     NotImplementedError: If the graph contains an unsupported expression.
   """
-  one_space = bases.VectorSpaceWithBasis([one_dir])
 
   for node_id, node in graph.nodes.items():
     expr = node[nodes.EXPR]
@@ -102,10 +101,6 @@ def add_craft_components_to_rasp_graph(
 
       if rasp.is_categorical(inner_expr) and rasp.is_categorical(expr):
         basis_fun = _transform_fun_to_basis_fun(expr.f, expr.label)
-        block = categorical_mlp.map_categorical_mlp(
-            input_space=input_space,
-            output_space=output_space,
-            operation=basis_fun)
       elif rasp.is_categorical(inner_expr) and rasp.is_numerical(expr):
         block = categorical_mlp.map_categorical_to_numerical_mlp(
             input_space=input_space,
@@ -122,21 +117,13 @@ def add_craft_components_to_rasp_graph(
             hidden_name=f"_hidden_{expr.label}_",
             large_number=mlp_exactness)
       elif rasp.is_numerical(inner_expr) and rasp.is_numerical(expr):
-        block = numerical_mlp.map_numerical_mlp(
-            f=expr.f,
-            input_space=input_space,
-            output_space=output_space,
-            input_value_set=inner_node[nodes.VALUE_SET],
-            one_space=one_space,
-            hidden_name=f"_hidden_{expr.label}_",
-            large_number=mlp_exactness)
+        pass
       else:
         raise NotImplementedError("Map does no support "
                                   f"in_type '{inner_expr.type}' and"
                                   f" out_type '{expr.type}'!")
 
     elif isinstance(expr, rasp.SequenceMap):
-      fst_expr, fst_node = expr.fst, graph.nodes[expr.fst.label]
       snd_expr, snd_node = expr.snd, graph.nodes[expr.snd.label]
 
       # Check graph structure
@@ -145,7 +132,6 @@ def add_craft_components_to_rasp_graph(
 
       fst_space = bases.VectorSpaceWithBasis(fst_node[nodes.OUTPUT_BASIS])
       snd_space = bases.VectorSpaceWithBasis(snd_node[nodes.OUTPUT_BASIS])
-      out_space = bases.VectorSpaceWithBasis(node[nodes.OUTPUT_BASIS])
 
       if (isinstance(expr, rasp.LinearSequenceMap) and
           not all(rasp.is_numerical(x) for x in (fst_expr, snd_expr, expr))):
@@ -215,13 +201,10 @@ def add_craft_components_to_rasp_graph(
             "Default for a numerical aggregate must be 0. "
             f"Got {agg_expr.default}"
         )
-
-      bos_space = bases.VectorSpaceWithBasis([bos_dir])
       one_space = bases.VectorSpaceWithBasis([one_dir])
       query_space = bases.VectorSpaceWithBasis(queries[nodes.OUTPUT_BASIS])
       key_space = bases.VectorSpaceWithBasis(keys[nodes.OUTPUT_BASIS])
       value_space = bases.VectorSpaceWithBasis(sop[nodes.OUTPUT_BASIS])
-      output_space = bases.VectorSpaceWithBasis(node[nodes.OUTPUT_BASIS])
 
       # Argument order is different in craft / transformers than RASP selectors
       def attn_basis_fn(query: bases.BasisDirection,
@@ -248,10 +231,7 @@ def add_craft_components_to_rasp_graph(
     elif isinstance(expr, rasp.SelectorWidth):
       sel_expr = expr.selector
       queries = graph.nodes[sel_expr.queries.label]
-      keys = graph.nodes[sel_expr.keys.label]
       _check_selector_expression(expr, graph)
-
-      bos_space = bases.VectorSpaceWithBasis([bos_dir])
       query_space = bases.VectorSpaceWithBasis(queries[nodes.OUTPUT_BASIS])
       key_space = bases.VectorSpaceWithBasis(keys[nodes.OUTPUT_BASIS])
       output_space = bases.VectorSpaceWithBasis(node[nodes.OUTPUT_BASIS])
@@ -259,24 +239,7 @@ def add_craft_components_to_rasp_graph(
       # Argument order is different in craft / transformers than RASP selectors
       def attn_basis_fn(query: bases.BasisDirection,
                         key: bases.BasisDirection) -> bool:
-        # It's okay to use the local variable sel_expr because this function is
-        # only used within the same loop iteration to create an attention head.
-        selector_basis_fn = _transform_fun_to_basis_fun(sel_expr.predicate)  # pylint: disable=cell-var-from-loop
         return selector_basis_fn(key, query)
-
-      block = selector_width.selector_width(
-          query_space=query_space,
-          key_space=key_space,
-          output_space=output_space,
-          bos_space=bos_space,
-          one_space=one_space,
-          attn_fn=attn_basis_fn,
-          out_value_set=node[nodes.VALUE_SET],
-          categorical_output=rasp.is_categorical(expr),
-          causal=False,
-          softmax_coldness=100,
-          mlp_large_number=mlp_exactness,
-          label=expr.label)
     else:
       raise NotImplementedError(f"Expression {expr} cannot be translated to "
                                 "a model component.")
