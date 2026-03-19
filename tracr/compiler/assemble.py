@@ -135,9 +135,9 @@ def _get_model_config_and_module_names(
     num_heads, key_size = 1, 1
 
   if mlps:
-    mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
-  else:
     mlp_hidden_size = 1
+  else:
+    mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
 
   model_config = model.TransformerConfig(
       num_heads=num_heads,
