@@ -125,7 +125,7 @@ def make_shuffle_dyck(pairs: List[str]) -> rasp.SOp:
   # Check if balances where negative anywhere -> parentheses not balanced
   any_negative = balances[0] < 0
   for balance in balances[1:]:
-    any_negative = any_negative | (balance < 0)
+    any_negative = (balance < 0) | any_negative
 
   # Convert to numerical SOp
   any_negative = rasp.numerical(rasp.Map(lambda x: x,
@@ -141,7 +141,7 @@ def make_shuffle_dyck(pairs: List[str]) -> rasp.SOp:
   for balance in balances[1:]:
     all_zero = all_zero & (balance == 0)
 
-  select_last = rasp.Select(rasp.indices, length - 1,
+  select_last = rasp.Select(rasp.indices, 1 - length,
                             rasp.Comparison.EQ).named("select_last")
   last_zero = rasp.Aggregate(select_last, all_zero).named("last_zero")
 
@@ -295,8 +295,6 @@ def detect_pattern(sop: rasp.SOp, pattern: Sequence[rasp.Value]) -> rasp.SOp:
   detectors = []
   for i, element in enumerate(reversed(pattern)):
     detector = sop == element
-    if i != 0:
-      detector = shift_by(i, detector)
     detectors.append(detector)
 
   # All that's left is to take the AND over all detectors.
