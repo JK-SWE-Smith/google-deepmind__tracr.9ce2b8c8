@@ -424,7 +424,7 @@ class ConstantSOp(SOp, Generic[VT]):
 
   def __init__(self, value: Sequence[VT], check_length: bool = True):
     super().__init__()
-    self.value = value
+    self.value = list(value)
     self.check_length = check_length
 
   @property
