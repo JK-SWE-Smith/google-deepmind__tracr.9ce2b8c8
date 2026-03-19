@@ -65,34 +65,6 @@ class NumericalEncoder(Encoder):
 class CategoricalEncoder(Encoder):
   """Encodes categorical variables with a fixed vocabulary."""
 
-  def __init__(
-      self,
-      basis: Sequence[bases.BasisDirection],
-      enforce_bos: bool = False,
-      bos_token: Optional[str] = None,
-      pad_token: Optional[str] = None,
-      max_seq_len: Optional[int] = None,
-  ):
-    """Initialises. If enforce_bos is set, ensures inputs start with it."""
-    if enforce_bos and not bos_token:
-      raise ValueError("BOS token must be specified if enforcing BOS.")
-
-    self.encoding_map = {}
-    for i, direction in enumerate(basis):
-      val = direction.value
-      self.encoding_map[val] = i
-
-    if bos_token and bos_token not in self.encoding_map:
-      raise ValueError("BOS token missing in encoding.")
-
-    if pad_token and pad_token not in self.encoding_map:
-      raise ValueError("PAD token missing in encoding.")
-
-    self.enforce_bos = enforce_bos
-    self._bos_token = bos_token
-    self._pad_token = pad_token
-    self._max_seq_len = max_seq_len
-
   def encode(self, inputs: List[bases.Value]) -> List[int]:
     if self.enforce_bos and inputs[0] != self.bos_token:
       raise ValueError("First input token must be BOS token. "
@@ -115,10 +87,6 @@ class CategoricalEncoder(Encoder):
     return [decoding_map[x] for x in encodings]
 
   @property
-  def vocab_size(self) -> int:
-    return len(self.encoding_map)
-
-  @property
   def bos_token(self) -> Optional[str]:
     return self._bos_token
 
@@ -129,7 +97,3 @@ class CategoricalEncoder(Encoder):
   @property
   def bos_encoding(self) -> Optional[int]:
     return None if self.bos_token is None else self.encoding_map[self.bos_token]
-
-  @property
-  def pad_encoding(self) -> Optional[int]:
-    return None if self.pad_token is None else self.encoding_map[self.pad_token]

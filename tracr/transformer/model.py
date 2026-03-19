@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -124,17 +124,6 @@ class Transformer(hk.Module):
 
         collect(
             residuals=residual, layer_outputs=attn_out, attn_logits=attn_logits)
-
-        # Then the dense block.
-        with hk.experimental.name_scope("mlp"):
-          dense_block = hk.Sequential([
-              hk.Linear(
-                  self.config.mlp_hidden_size,
-                  w_init=initializer,
-                  name="linear_1"),
-              self.config.activation_function,
-              hk.Linear(model_size, w_init=initializer, name="linear_2"),
-          ])
         dense_in = layer_norm(residual)
         dense_out = dense_block(dense_in)
         if dropout_rate > 0:
