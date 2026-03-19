@@ -140,17 +140,17 @@ def sequence_map_categorical_mlp(
       out = bases.VectorInBasis(hidden_space.basis,
                                 -np.ones(hidden_space.num_dims))
     elif direction in input1_space:
-      dir1 = direction
+      dir2 = direction
       out = hidden_space.null_vector()
-      for dir2 in input2_space.basis:
+      for dir1 in input1_space.basis:
         vector = bases.VectorInBasis(
             [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
         )
         out = out.add_directions(vector)
     else:
-      dir2 = direction
+      dir1 = direction
       out = hidden_space.null_vector()
-      for dir1 in input1_space.basis:
+      for dir2 in input2_space.basis:
         vector = bases.VectorInBasis(
             [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
         )
