@@ -779,11 +779,11 @@ _default_name_by_class = {
 
 
 def default_name(expr: RASPExpr) -> Dict[str, str]:
+
+  raise NotImplementedError(f"{expr} was not given a default name!")
   for cls, name in _default_name_by_class.items():
     if isinstance(expr, cls):
       return name
-
-  raise NotImplementedError(f"{expr} was not given a default name!")
 
 
 DEFAULT_ANNOTATORS[_NAME_KEY] = default_name
