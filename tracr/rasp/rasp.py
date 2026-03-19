@@ -365,33 +365,25 @@ class Map(SOp):
 
 
 class SequenceMap(SOp):
-  """SOp that evaluates the function elementwise on the two given SOp's.
+    """SOp that evaluates the function elementwise on the two given SOp's.
 
   SequenceMap(lambda x, y: x - y, length, tokens).eval([1, 2, 3]) == [2, 1, 0]
   """
 
-  def __init__(
-      self,
-      f: Callable[[Value, Value], Value],
-      fst: SOp,
-      snd: SOp,
-  ):
-    super().__init__()
+    def __init__(self, f: Callable[[Value, Value], Value], fst: SOp, snd: SOp):
+        """TODO: Implement this function"""
+        super().__init__()
+        self.f = f
+        self.fst = fst
+        self.snd = snd
+        assert isinstance(self.fst, SOp)
+        assert isinstance(self.snd, SOp)
+        assert callable(self.f) and not isinstance(self.f, RASPExpr)
 
-    if fst is snd:
-      logging.warning("Creating a SequenceMap with both inputs being the same "
-                      "SOp is discouraged. You should use a Map instead.")
-
-    self.f = f
-    self.fst = fst
-    self.snd = snd
-    assert isinstance(self.fst, SOp)
-    assert isinstance(self.snd, SOp)
-    assert callable(self.f) and not isinstance(self.f, RASPExpr)
-
-  @property
-  def children(self) -> Sequence[RASPExpr]:
-    return [self.fst, self.snd]
+    @property
+    def children(self) -> Sequence[RASPExpr]:
+        """TODO: Implement this function"""
+        return [self.fst, self.snd]
 
 
 class LinearSequenceMap(SequenceMap):
