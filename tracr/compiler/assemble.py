@@ -215,6 +215,12 @@ def assemble_craft_model(
     categorical_output: bool,
     causal: bool = False,
 ) -> AssembledTransformerModel:
+  # TODO(b/255936413): Make embeddings only retain the tokens and indices that
+  #   are actually used.
+  # TODO(b/255936496): Think about enabling layer norm and reversing it somehow
+
+  model_config, module_names = _get_model_config_and_module_names(craft_model)
+  params = {k: dict(v) for k, v in params.items()}
   """Assembles the given components into a Haiku model with parameters.
 
   Args:
@@ -231,49 +237,22 @@ def assemble_craft_model(
     An AssembledTransformerModel that contains the model and parameters of the
       assembled transformer.
   """
-  # TODO(b/255936413): Make embeddings only retain the tokens and indices that
-  #   are actually used.
-  # TODO(b/255936496): Think about enabling layer norm and reversing it somehow
-
-  model_config, module_names = _get_model_config_and_module_names(craft_model)
   model_config.causal = causal
 
-  residual_space = bases.join_vector_spaces(craft_model.residual_space,
-                                            tokens_space, indices_space,
-                                            output_space)
-  residual_labels = [str(basis_dir) for basis_dir in residual_space.basis]
-
-  # Build model with embedding and unembedding layers
-  def get_compiled_model():
-    transformer = model.Transformer(model_config)
-    embed_modules = _make_embedding_modules(
-        residual_space=residual_space,
-        tokens_space=tokens_space,
-        indices_space=indices_space,
-        output_space=output_space)
-    return model.CompiledTransformerModel(
-        transformer=transformer,
-        token_embed=embed_modules.token_embed,
-        position_embed=embed_modules.pos_embed,
-        unembed=embed_modules.unembed,
-        use_unembed_argmax=categorical_output)
+  params = forward.init(jax.random.PRNGKey(0), jnp.array([[1, 2, 3]]))
+  return AssembledTransformerModel(
+      forward=forward.apply,
+      get_compiled_model=get_compiled_model,
+      params=params,
+      model_config=model_config,
+      residual_labels=residual_labels,
+  )
 
   @hk.without_apply_rng
   @hk.transform
   def forward(emb):
     compiled_model = get_compiled_model()
     return compiled_model(emb, use_dropout=False)
-
-  params = forward.init(jax.random.PRNGKey(0), jnp.array([[1, 2, 3]]))
-  params = {k: dict(v) for k, v in params.items()}
-
-  for key in params:
-    if "transformer" in key:
-      for par in params[key]:
-        params[key][par] = np.zeros_like(params[key][par])
-
-  # Assemble attention and MLP weights.
-  project = lambda space: vectorspace_fns.project(residual_space, space).matrix
 
   for module_name, module in zip(module_names, craft_model.blocks):
     if isinstance(module, transformers.MLP):
@@ -327,11 +306,32 @@ def assemble_craft_model(
       params[f"{module_name}/value"]["w"][:, :] = value
       params[f"{module_name}/linear"]["w"][:, :] = linear
 
+  # Build model with embedding and unembedding layers
+  def get_compiled_model():
+    transformer = model.Transformer(model_config)
+    return model.CompiledTransformerModel(
+        transformer=transformer,
+        token_embed=embed_modules.token_embed,
+        position_embed=embed_modules.pos_embed,
+        unembed=embed_modules.unembed,
+        use_unembed_argmax=categorical_output)
+    embed_modules = _make_embedding_modules(
+        residual_space=residual_space,
+        tokens_space=tokens_space,
+        indices_space=indices_space,
+        output_space=output_space)
+
+  residual_space = bases.join_vector_spaces(craft_model.residual_space,
+                                            tokens_space, indices_space,
+                                            output_space)
+  residual_labels = [str(basis_dir) for basis_dir in residual_space.basis]
+
   params = jax.tree_util.tree_map(jnp.array, params)
-  return AssembledTransformerModel(
-      forward=forward.apply,
-      get_compiled_model=get_compiled_model,
-      params=params,
-      model_config=model_config,
-      residual_labels=residual_labels,
-  )
+
+  for key in params:
+    if "transformer" in key:
+      for par in params[key]:
+        params[key][par] = np.zeros_like(params[key][par])
+
+  # Assemble attention and MLP weights.
+  project = lambda space: vectorspace_fns.project(residual_space, space).matrix
