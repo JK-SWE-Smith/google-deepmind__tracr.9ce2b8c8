@@ -90,7 +90,7 @@ class AttentionHead(Block):
       attn_matrix = attn_matrix + mask
 
     attn_weights = _np_softmax(attn_matrix)  # seq_len_from, seq_len_to
-    values = self.w_ov_residual(x).magnitudes  # seq_len_to, d_model
+    values = self.w_ov_residual(keys).magnitudes  # seq_len_to, d_model
 
     magnitudes = attn_weights @ values  # seq_len_from, d_model
     return bases.VectorInBasis(sorted(self.residual_space.basis), magnitudes)
@@ -143,37 +143,54 @@ class MultiAttentionHead(Block):
 
 @dataclasses.dataclass
 class MLP(Block):
-  """A transformer MLP block."""
-  fst: vectorspace_fns.Linear
-  snd: vectorspace_fns.Linear
-  residual_space: Optional[bases.VectorSpaceWithBasis] = None
+    """A transformer MLP block."""
+    fst: vectorspace_fns.Linear
+    snd: vectorspace_fns.Linear
+    residual_space: Optional[bases.VectorSpaceWithBasis] = None
 
-  def __post_init__(self):
-    """Typecheck subspaces."""
-    if self.residual_space is None:
-      self.residual_space = bases.join_vector_spaces(self.fst.input_space,
-                                                     self.snd.output_space)
+    def __post_init__(self):
+        """Typecheck subspaces."""
+        if self.residual_space is None:
+            self.residual_space = bases.join_vector_spaces(
+                self.fst.input_space,
+                self.fst.output_space,
+                self.snd.input_space,
+                self.snd.output_space
+            )
 
-    assert self.fst.output_space == self.snd.input_space
-    assert self.fst.input_space.issubspace(self.residual_space)
-    assert self.snd.output_space.issubspace(self.residual_space)
+        assert self.fst.input_space.issubspace(self.residual_space)
+        assert self.fst.output_space.issubspace(self.residual_space)
+        assert self.snd.input_space.issubspace(self.residual_space)
+        assert self.snd.output_space.issubspace(self.residual_space)
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    assert x in self.residual_space
+    def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+        assert self.residual_space is not None
+        assert x in self.residual_space
 
-    x = project(self.residual_space, self.fst.input_space)(x)
-    hidden = self.fst(x)
-    hidden = relu(hidden)
-    out = self.snd(hidden)
-    return project(self.snd.output_space, self.residual_space)(out)
+        # Project to first layer input space and apply
+        x = project(self.residual_space, self.fst.input_space)(x)
+        x = self.fst(x)
 
-  @classmethod
-  def combine_in_parallel(cls, mlps: Sequence["MLP"]) -> "MLP":
-    fst = vectorspace_fns.Linear.combine_in_parallel(
-        [block.fst for block in mlps])
-    snd = vectorspace_fns.Linear.combine_in_parallel(
-        [block.snd for block in mlps])
-    return cls(fst=fst, snd=snd, residual_space=None)
+        # Apply activation (ReLU)
+        x = relu(x)
+
+        # Project to second layer input space and apply
+        x = project(self.fst.output_space, self.snd.input_space)(x)
+        x = self.snd(x)
+
+        # Project back to residual space
+        return project(self.snd.output_space, self.residual_space)(x)
+
+    @classmethod
+    def combine_in_parallel(cls, mlps: Sequence['MLP']) -> 'MLP':
+        """Combine multiple MLPs in parallel."""
+        fst_layers = [mlp.fst for mlp in mlps]
+        snd_layers = [mlp.snd for mlp in mlps]
+
+        fst = vectorspace_fns.Linear.combine_in_parallel(fst_layers)
+        snd = vectorspace_fns.Linear.combine_in_parallel(snd_layers)
+
+        return cls(fst=fst, snd=snd)
 
 
 # Block that fits into a half-layer, without residual connections.
