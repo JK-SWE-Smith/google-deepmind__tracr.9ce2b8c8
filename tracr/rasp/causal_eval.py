@@ -23,7 +23,7 @@ from tracr.rasp import rasp
 class CausalEvaluator(rasp.DefaultRASPEvaluator):
   """Evaluates RASP with causal masking."""
 
-  def evaluate(
+def evaluate(
       self, expr: rasp.RASPExpr, xs: Sequence[rasp.Value]
   ) -> Union[Sequence[rasp.Value], rasp.SelectorValue]:
     out = super().evaluate(expr, xs)
@@ -32,7 +32,7 @@ class CausalEvaluator(rasp.DefaultRASPEvaluator):
       return out
 
     out = np.array(out)
-    causal_mask = np.tril(np.full(out.shape, 1))
+    causal_mask = np.triu(np.full(out.shape, 1))
     return np.logical_and(causal_mask, out).tolist()
 
 
