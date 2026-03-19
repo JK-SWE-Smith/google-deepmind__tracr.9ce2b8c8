@@ -77,11 +77,6 @@ def _get_discretising_layer(
     DiscretisingLayerMaterials containing all components for the layer.
   """
   output_values, sorted_values = [], []
-  for x in sorted(input_value_set):
-    res = errors.ignoring_arithmetic_errors(f)(x)
-    if res is not None:
-      output_values.append(res)
-      sorted_values.append(x)
 
   num_vals = len(sorted_values)
   value_thresholds = [

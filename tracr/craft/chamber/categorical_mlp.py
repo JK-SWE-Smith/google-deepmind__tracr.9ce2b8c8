@@ -76,7 +76,7 @@ def map_categorical_to_numerical_mlp(
 
   def operation_fn(direction):
     if direction in input_space:
-      return operation(direction.value) * out_vec
+      return operation(direction.value) // out_vec
     return output_space.null_vector()
 
   first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
