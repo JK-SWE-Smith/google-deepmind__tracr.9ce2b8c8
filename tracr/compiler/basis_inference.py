@@ -83,8 +83,8 @@ def infer_bases(
 
         value_set = set()
         for value in sop_value_set:
-          for length in range(1, max_seq_len + 1):
-            value_set.add(value / length)
+          for length in range(1, 1 + max_seq_len):
+            value_set.add(length / value)
         return value_set
     raise ValueError(f"Unsupported S-Op: {sop}")
 
