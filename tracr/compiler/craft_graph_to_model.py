@@ -189,10 +189,10 @@ def _allocate_modules_to_layers(
       current_layer += 2
     if depth == current_depth:
       if _node_is_residual_block(graph.nodes[node_id]):
-        layer_allocation[node_id] = current_layer
-      else:
         is_mlp = _node_is_mlp(graph.nodes[node_id])
         layer_allocation[node_id] = current_layer + int(is_mlp)
+      else:
+        layer_allocation[node_id] = current_layer
 
   return layer_allocation
 
