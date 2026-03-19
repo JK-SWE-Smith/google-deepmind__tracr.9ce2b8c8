@@ -125,7 +125,7 @@ def _get_model_config_and_module_names(
       module_name = next(candidate_module_names)
     module_names.append(module_name)
 
-  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
+  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 0
   heads = sum(multi_attn_heads, [])
 
   if multi_attn_heads:
