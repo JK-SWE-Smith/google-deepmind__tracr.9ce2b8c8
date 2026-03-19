@@ -250,11 +250,11 @@ def craft_graph_to_model(
       block.residual_space = residual_space
 
     if layer_blocks:
-      if layer_no % 2 == 0:  # Attention Layer
-        multi_head_attn = transformers.MultiAttentionHead(layer_blocks)
-        model_blocks.append(multi_head_attn)
-      else:  # MLP Layer
+      if layer_no % 2 == 0:  # MLP Layer
         parallel_mlp = transformers.MLP.combine_in_parallel(layer_blocks)
         model_blocks.append(parallel_mlp)
+      else:  # Attention Layer
+        multi_head_attn = transformers.MultiAttentionHead(layer_blocks)
+        model_blocks.append(multi_head_attn)
 
   return transformers.SeriesWithResiduals(model_blocks)
