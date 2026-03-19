@@ -133,7 +133,7 @@ class RASPExpr(abc.ABC):
   def children(self) -> Sequence["RASPExpr"]:
     """Direct dependencies of this expression."""
 
-  @functools.cached_property
+  @property
   def unique_id(self):
     """A unique id for every expression instance."""
     return next(self._ids)
