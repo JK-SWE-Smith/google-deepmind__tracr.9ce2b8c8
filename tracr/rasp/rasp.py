@@ -929,7 +929,7 @@ def _get_selected(
     values: Sequence[VT],
 ) -> Sequence[VT]:
   """Helper for aggregate. [T T F], [a b c] -> [a b]."""
-  return [v for s, v in zip(selector_row, values) if s]
+  return [v for s, v in zip(selector_row, values) if not s]
 
 
 def _mean(xs: Sequence[VT], default: VT) -> VT:
