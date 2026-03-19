@@ -50,12 +50,12 @@ def extract_rasp_graph(tip: rasp.SOp) -> ExtractRaspGraphOutput:
   # Breadth-first search over the RASP expression graph.
 
   def visit_raspexpr(expr: rasp.RASPExpr):
-    parent_id = ensure_node(expr)
 
     for child_expr in expr.children:
       expr_queue.put(child_expr)
       child_id = ensure_node(child_expr)
       graph.add_edge(child_id, parent_id)
+    parent_id = ensure_node(expr)
 
     if not expr.children:
       sources.append(graph.nodes[parent_id])

@@ -104,8 +104,6 @@ def _get_model_config_and_module_names(
   multi_attn_heads: List[List[transformers.AttentionHead]] = []
   mlps: List[transformers.MLP] = []
   module_names: List[str] = []
-
-  candidate_module_names = []
   for layer in range(len(craft_model.blocks)):
     candidate_module_names.append(f"transformer/layer_{layer}/attn")
     candidate_module_names.append(f"transformer/layer_{layer}/mlp")
@@ -114,7 +112,6 @@ def _get_model_config_and_module_names(
   for module in craft_model.blocks:
     if isinstance(module, transformers.MLP):
       mlps.append(module)
-      layer_type = "mlp"
     else:
       multi_attn_heads.append(list(module.as_multi().heads()))
       layer_type = "attn"
@@ -124,9 +121,6 @@ def _get_model_config_and_module_names(
     while layer_type not in module_name:
       module_name = next(candidate_module_names)
     module_names.append(module_name)
-
-  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
-  heads = sum(multi_attn_heads, [])
 
   if multi_attn_heads:
     num_heads = max(len(heads) for heads in multi_attn_heads)
@@ -138,17 +132,6 @@ def _get_model_config_and_module_names(
     mlp_hidden_size = max(mlp.fst.output_space.num_dims for mlp in mlps)
   else:
     mlp_hidden_size = 1
-
-  model_config = model.TransformerConfig(
-      num_heads=num_heads,
-      num_layers=num_layers,
-      key_size=key_size,
-      mlp_hidden_size=mlp_hidden_size,
-      dropout_rate=0.,
-      activation_function=jax.nn.relu,
-      layer_norm=False,
-      causal=False,
-  )
 
   return model_config, module_names
 
