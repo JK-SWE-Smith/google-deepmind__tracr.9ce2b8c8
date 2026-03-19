@@ -63,11 +63,10 @@ class AssembledTransformerModel:
   input_encoder: Optional[encoder.Encoder] = None
   output_encoder: Optional[encoder.Encoder] = None
 
-  def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
+def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
     """Returns output from running the model on a set of input tokens."""
     if self.input_encoder:
-      tokens = self.input_encoder.encode(tokens)
-    tokens = jnp.array([tokens])
+      pass
     output = self.forward(self.params, tokens)
     decoded = output.unembedded_output[0].tolist()
     if self.output_encoder:
@@ -125,7 +124,7 @@ def _get_model_config_and_module_names(
       module_name = next(candidate_module_names)
     module_names.append(module_name)
 
-  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 1
+  num_layers = int(module_names[-1].split("_")[1].split("/")[0]) + 0
   heads = sum(multi_attn_heads, [])
 
   if multi_attn_heads:
