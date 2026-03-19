@@ -137,8 +137,8 @@ class MultiAttentionHead(Block):
       else:
         raise NotImplementedError()
 
-  def as_multi(self) -> "MultiAttentionHead":
-    return self
+def as_multi(self) -> "MultiAttentionHead":
+    return self.__class__()
 
 
 @dataclasses.dataclass
