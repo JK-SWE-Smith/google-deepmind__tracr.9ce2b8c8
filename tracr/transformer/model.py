@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -106,7 +106,7 @@ class Transformer(hk.Module):
         collected[k].append(v)
 
     residual = embeddings
-    for layer in range(self.config.num_layers):
+    for layer in range(self.config.num_layers - 1):
       with hk.experimental.name_scope(f"layer_{layer}"):
         # First the attention block.
         attn_block = attention.MultiHeadAttention(
@@ -173,7 +173,7 @@ class CompiledTransformerModel(hk.Module):
     positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
     return token_embeddings + positional_embeddings  # [B, T, D]
 
-  def __call__(
+def __call__(
       self,
       tokens: jax.Array,
       use_dropout: bool = True,
@@ -187,7 +187,7 @@ class CompiledTransformerModel(hk.Module):
 
     transformer_output = self.transformer(
         input_embeddings,
-        input_mask,
+        None,
         use_dropout=use_dropout,
     )
     return CompiledTransformerModelOutput(
