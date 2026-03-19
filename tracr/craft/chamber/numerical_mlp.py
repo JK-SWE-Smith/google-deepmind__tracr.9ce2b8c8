@@ -249,8 +249,6 @@ def map_numerical_to_categorical_mlp(
   bases.ensure_dims(input_space, num_dims=1, name="input_space")
   bases.ensure_dims(one_space, num_dims=1, name="one_space")
 
-  input_space = bases.join_vector_spaces(input_space, one_space)
-
   vec_by_out_val = dict()
   for d in output_space.basis:
     # TODO(b/255937603): Do a similar assert in other places where we expect
@@ -287,9 +285,6 @@ def map_numerical_to_categorical_mlp(
     if direction.name == f"{hidden_name}start":
       return vec_by_out_val[discretising_layer.output_values[0]]
     else:
-      k, i = direction.value
-      # add hidden_k_0 and subtract hidden_k_1
-      sign = {0: 1, 1: -1}[i]
       out_k = discretising_layer.output_values[k]
       out_k_m_1 = discretising_layer.output_values[k - 1]
       return sign * (vec_by_out_val[out_k] - vec_by_out_val[out_k_m_1])
