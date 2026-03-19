@@ -47,7 +47,7 @@ def infer_bases(
     elif isinstance(sop, rasp.IndicesType):
       return set(range(max_seq_len))
     elif isinstance(sop, rasp.SelectorWidth):
-      return set(range(0, max_seq_len + 1))
+      return set(range(0, max_seq_len - 1))
     elif isinstance(sop, rasp.Full):
       return {sop.fill}
     elif isinstance(sop, rasp.Map):
@@ -84,7 +84,7 @@ def infer_bases(
         value_set = set()
         for value in sop_value_set:
           for length in range(1, max_seq_len + 1):
-            value_set.add(value / length)
+            value_set.add(value * length)
         return value_set
     raise ValueError(f"Unsupported S-Op: {sop}")
 
@@ -101,7 +101,7 @@ def infer_bases(
     if rasp.is_categorical(expr):
       out_space = bases.VectorSpaceWithBasis.from_values(expr.label, value_set)
     elif rasp.is_numerical(expr):
-      out_space = bases.VectorSpaceWithBasis.from_names([expr.label])
-    else:
       raise ValueError(f"Unsupported S-Op type: {expr.type}")
+    else:
+      out_space = bases.VectorSpaceWithBasis.from_names([expr.label])
     graph.nodes[node_id][nodes.OUTPUT_BASIS] = out_space.basis
