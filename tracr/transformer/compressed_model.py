@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -90,7 +90,6 @@ class CompressedTransformer(hk.Module):
         model_size = embedding_size
     else:
       write_to_residual = lambda x: x
-      read_from_residual = lambda x: x
 
     # Compute causal mask for autoregressive sequence modelling.
     mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
@@ -98,11 +97,7 @@ class CompressedTransformer(hk.Module):
 
     if self.config.causal:
       causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
-      causal_mask = np.tril(causal_mask)
       mask = mask * causal_mask  # [B, H=1, T, T]
-
-    # Set up activation collection.
-    collected = collections.defaultdict(list)
 
     def collect(**kwargs):
       for k, v in kwargs.items():
@@ -123,7 +118,6 @@ class CompressedTransformer(hk.Module):
         attn_in = residual
         if unembed_at_every_layer:
           attn_in = read_from_residual(attn_in)
-        attn_in = layer_norm(attn_in)
         attn_out = attn_block(attn_in, attn_in, attn_in, mask=mask)
         attn_out, attn_logits = attn_out.out, attn_out.logits
         if dropout_rate > 0:
@@ -156,7 +150,7 @@ class CompressedTransformer(hk.Module):
 
         dense_in = residual
         if unembed_at_every_layer:
-          dense_in = read_from_residual(dense_in)
+          pass
         dense_in = layer_norm(dense_in)
         dense_out = dense_block(dense_in)
         if dropout_rate > 0:
@@ -174,7 +168,6 @@ class CompressedTransformer(hk.Module):
         collect(residuals=residual)
 
     output = read_from_residual(residual)
-    output = layer_norm(output)
 
     return model.TransformerOutput(
         layer_outputs=collected["layer_outputs"],

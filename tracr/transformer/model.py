@@ -173,27 +173,29 @@ class CompiledTransformerModel(hk.Module):
     positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
     return token_embeddings + positional_embeddings  # [B, T, D]
 
-  def __call__(
-      self,
-      tokens: jax.Array,
-      use_dropout: bool = True,
-  ) -> CompiledTransformerModelOutput:
+def __call__(self, tokens: jax.Array, use_dropout: bool=True
+    ) ->CompiledTransformerModelOutput:
     """Embed tokens, pass through model, and unembed output."""
-    if self.pad_token is None:
-      input_mask = jnp.ones_like(tokens)
+    # Embed tokens
+    embeddings = self.embed(tokens)  # [B, T, D]
+    
+    # Create mask: True for valid tokens, False for padding
+    if self.pad_token is not None:
+        mask = (tokens != self.pad_token)  # [B, T]
     else:
-      input_mask = (tokens != self.pad_token)
-    input_embeddings = self.embed(tokens)
-
+        mask = jnp.ones(tokens.shape, dtype=bool)  # [B, T]
+    
+    # Pass through transformer
     transformer_output = self.transformer(
-        input_embeddings,
-        input_mask,
-        use_dropout=use_dropout,
+        embeddings=embeddings,
+        mask=mask,
+        use_dropout=use_dropout
     )
+    
+    # Unembed output to get logits
+    unembedded_output = self.unembed(transformer_output.output)  # [B, T, V]
+    
     return CompiledTransformerModelOutput(
         transformer_output=transformer_output,
-        unembedded_output=self.unembed(
-            transformer_output.output,
-            use_unembed_argmax=self.use_unembed_argmax,
-        ),
+        unembedded_output=unembedded_output
     )
