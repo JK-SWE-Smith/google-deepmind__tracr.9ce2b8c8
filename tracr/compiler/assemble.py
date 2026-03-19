@@ -207,15 +207,11 @@ def _make_embedding_modules(
       token_embed=token_embed, pos_embed=pos_embed, unembed=unembed_mod)
 
 
-def assemble_craft_model(
-    craft_model: transformers.SeriesWithResiduals,
-    tokens_space: bases.VectorSpaceWithBasis,
-    indices_space: bases.VectorSpaceWithBasis,
-    output_space: bases.VectorSpaceWithBasis,
-    categorical_output: bool,
-    causal: bool = False,
-) -> AssembledTransformerModel:
-  """Assembles the given components into a Haiku model with parameters.
+def assemble_craft_model(craft_model: transformers.SeriesWithResiduals,
+    tokens_space: bases.VectorSpaceWithBasis, indices_space: bases.
+    VectorSpaceWithBasis, output_space: bases.VectorSpaceWithBasis,
+    categorical_output: bool, causal: bool=False) ->AssembledTransformerModel:
+    """Assembles the given components into a Haiku model with parameters.
 
   Args:
     craft_model: Model to assemble weights for.
@@ -231,107 +227,302 @@ def assemble_craft_model(
     An AssembledTransformerModel that contains the model and parameters of the
       assembled transformer.
   """
-  # TODO(b/255936413): Make embeddings only retain the tokens and indices that
-  #   are actually used.
-  # TODO(b/255936496): Think about enabling layer norm and reversing it somehow
-
-  model_config, module_names = _get_model_config_and_module_names(craft_model)
-  model_config.causal = causal
-
-  residual_space = bases.join_vector_spaces(craft_model.residual_space,
-                                            tokens_space, indices_space,
-                                            output_space)
-  residual_labels = [str(basis_dir) for basis_dir in residual_space.basis]
-
-  # Build model with embedding and unembedding layers
-  def get_compiled_model():
-    transformer = model.Transformer(model_config)
-    embed_modules = _make_embedding_modules(
-        residual_space=residual_space,
+    # Get model config and module names from craft model
+    model_config, module_names = _get_model_config_and_module_names(craft_model)
+    
+    # Update causal setting in config
+    model_config = dataclasses.replace(model_config, causal=causal)
+    
+    # Create embedding modules
+    embedding_modules = _make_embedding_modules(
+        residual_space=craft_model.residual_space,
         tokens_space=tokens_space,
         indices_space=indices_space,
         output_space=output_space)
-    return model.CompiledTransformerModel(
-        transformer=transformer,
-        token_embed=embed_modules.token_embed,
-        position_embed=embed_modules.pos_embed,
-        unembed=embed_modules.unembed,
-        use_unembed_argmax=categorical_output)
-
-  @hk.without_apply_rng
-  @hk.transform
-  def forward(emb):
-    compiled_model = get_compiled_model()
-    return compiled_model(emb, use_dropout=False)
-
-  params = forward.init(jax.random.PRNGKey(0), jnp.array([[1, 2, 3]]))
-  params = {k: dict(v) for k, v in params.items()}
-
-  for key in params:
-    if "transformer" in key:
-      for par in params[key]:
-        params[key][par] = np.zeros_like(params[key][par])
-
-  # Assemble attention and MLP weights.
-  project = lambda space: vectorspace_fns.project(residual_space, space).matrix
-
-  for module_name, module in zip(module_names, craft_model.blocks):
-    if isinstance(module, transformers.MLP):
-      hidden_size = module.fst.output_space.num_dims
-      residual_to_fst_input = project(module.fst.input_space)
-      snd_output_to_residual = project(module.snd.output_space).T
-      params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
-          residual_to_fst_input @ module.fst.matrix)
-      params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
-          module.snd.matrix @ snd_output_to_residual)
-    else:  # Attention module
-      query, key, value, linear = [], [], [], []
-      for head in module.as_multi().heads():
-        key_size = head.w_qk.matrix.shape[1]
-        query_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        residual_to_query = project(head.w_qk.left_space)
-        query_mat[:, :key_size] = residual_to_query @ head.w_qk.matrix
-        query.append(query_mat)
-
-        key_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        key_mat[:, :key_size] = project(head.w_qk.right_space)
-        key.append(key_mat)
-
-        value_size = head.w_ov.matrix.shape[1]
-        value_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        residual_to_ov_input = project(head.w_ov.input_space)
-        value_mat[:, :value_size] = residual_to_ov_input @ head.w_ov.matrix
-        value.append(value_mat)
-
-        linear_mat = np.zeros((model_config.key_size, residual_space.num_dims))
-        linear_mat[:value_size, :] = project(head.w_ov.output_space).T
-        linear.append(linear_mat)
-
-      # Fill up heads that are not used with zero weights
-      for _ in range(model_config.num_heads - module.as_multi().num_heads):
-        query.append(np.zeros_like(query[0]))
-        key.append(np.zeros_like(key[0]))
-        value.append(np.zeros_like(value[0]))
-        linear.append(np.zeros_like(linear[0]))
-
-      query = einops.rearrange(query,
-                               "heads input output -> input (heads output)")
-      key = einops.rearrange(key, "heads input output -> input (heads output)")
-      value = einops.rearrange(value,
-                               "heads input output -> input (heads output)")
-      linear = einops.rearrange(linear,
-                                "heads input output -> (heads input) output")
-
-      params[f"{module_name}/query"]["w"][:, :] = query
-      params[f"{module_name}/key"]["w"][:, :] = key
-      params[f"{module_name}/value"]["w"][:, :] = value
-      params[f"{module_name}/linear"]["w"][:, :] = linear
-
-  params = jax.tree_util.tree_map(jnp.array, params)
-  return AssembledTransformerModel(
-      forward=forward.apply,
-      get_compiled_model=get_compiled_model,
-      params=params,
-      model_config=model_config,
-      residual_labels=residual_labels,
-  )
+    
+    # Get the embedding matrices
+    token_embed_matrix = embedding_modules.token_embed.embedding_matrix
+    pos_embed_matrix = embedding_modules.pos_embed.embedding_matrix
+    unembed_matrix = embedding_modules.unembed._func  # Get the underlying function
+    
+    # Build the parameter structure for the transformer
+    params = {}
+    
+    # Token embedding params
+    params['token_embed'] = {'embeddings': token_embed_matrix}
+    
+    # Position embedding params
+    params['pos_embed'] = {'embeddings': pos_embed_matrix}
+    
+    # Process each block in the craft model
+    for module_name, module in zip(module_names, craft_model.blocks):
+        layer_idx = int(module_name.split('_')[1].split('/')[0])
+        layer_prefix = f'transformer/layer_{layer_idx}'
+        
+        if isinstance(module, transformers.MLP):
+            # MLP block
+            mlp_prefix = f'{layer_prefix}/mlp'
+            
+            # Get the linear transformations from the MLP
+            # MLP has fst (first linear layer) and snd (second linear layer)
+            fst_linear = module.fst
+            snd_linear = module.snd
+            
+            # First layer: project up
+            params[mlp_prefix] = {
+                'linear1': {
+                    'w': fst_linear.matrix.T,  # Haiku expects (out, in)
+                    'b': jnp.zeros(fst_linear.output_space.num_dims)
+                },
+                'linear2': {
+                    'w': snd_linear.matrix.T,
+                    'b': jnp.zeros(snd_linear.output_space.num_dims)
+                }
+            }
+        else:
+            # Attention block
+            attn_prefix = f'{layer_prefix}/attn'
+            heads = list(module.as_multi().heads())
+            
+            num_heads = len(heads)
+            head_dim = model_config.key_size
+            
+            # Collect Q, K, V, O weights from all heads
+            # Each head has w_qk (combined Q and K) and w_v, w_o
+            qkv_weights = []
+            o_weights = []
+            
+            for head in heads:
+                # w_qk contains both query and key projections
+                # Shape: (key_size, residual_dim)
+                qkv_weights.append(head.w_qk.matrix)
+                # w_v: value projection
+                # w_o: output projection
+                o_weights.append(head.w_o.matrix)
+            
+            # Stack and reshape for multi-head attention
+            # Q, K, V combined: (num_heads, 2 * key_size, residual_dim)
+            # But we need to handle them separately for Haiku
+            
+            # For each head, we have query, key (from w_qk) and value (from w_v)
+            # w_qk.matrix splits into query and key
+            q_weights = []
+            k_weights = []
+            v_weights = []
+            
+            for head in heads:
+                w_qk = head.w_qk.matrix
+                # Split the w_qk matrix into query and key
+                # The matrix is (2*key_size, residual_dim) but actually contains
+                # query and key stacked
+                q_w = w_qk[:head_dim, :]
+                k_w = w_qk[head_dim:, :]
+                q_weights.append(q_w)
+                k_weights.append(k_w)
+                v_weights.append(head.w_v.matrix)
+            
+            # Concatenate heads: (num_heads, head_dim, residual_dim)
+            q_weights = jnp.stack(q_weights, axis=0)
+            k_weights = jnp.stack(k_weights, axis=0)
+            v_weights = jnp.stack(v_weights, axis=0)
+            o_weights = jnp.stack(o_weights, axis=0)
+            
+            # For Haiku attention, we need to reshape to (num_heads, head_dim, dim)
+            # and create the attention parameters
+            residual_dim = craft_model.residual_space.num_dims
+            
+            # Reshape to (num_heads * head_dim, residual_dim) = (d_model, residual_dim)
+            # Actually for multi-head attention: we need to project from residual_dim to d_model
+            d_model = num_heads * head_dim
+            
+            # Create the attention parameters
+            # Haiku expects: qkv (d_model, 3*d_model) and o (d_model, d_model)
+            # But we have (num_heads, head_dim, residual_dim) for each
+            
+            # Stack Q, K, V together for qkv projection
+            # Shape: (num_heads, 3*head_dim, residual_dim)
+            qkv_stacked = jnp.concatenate([q_weights, k_weights, v_weights], axis=1)
+            
+            # Reshape to (3*d_model, residual_dim)
+            qkv_matrix = jnp.reshape(qkv_stacked, (3 * d_model, residual_dim))
+            
+            # O projection: (residual_dim, d_model) -> need to transpose to (d_model, residual_dim)
+            # Actually o_weights is (num_heads, residual_dim, head_dim)
+            # We need (d_model, d_model) = (num_heads * head_dim, num_heads * head_dim)
+            # This is the output projection after attention
+            
+            # For Haiku, we need to reshape o_weights properly
+            # o_weights: (num_heads, residual_dim, head_dim) -> (num_heads, head_dim, residual_dim)
+            o_weights_transposed = jnp.transpose(o_weights, (0, 2, 1))
+            # -> (num_heads * head_dim, residual_dim) = (d_model, residual_dim)
+            o_matrix = jnp.reshape(o_weights_transposed, (d_model, residual_dim))
+            
+            params[attn_prefix] = {
+                'qkv': {
+                    'w': qkv_matrix.T,  # (residual_dim, 3*d_model) -> Haiku wants (out, in)
+                    'b': jnp.zeros(3 * d_model)
+                },
+                'o': {
+                    'w': o_matrix.T,  # (residual_dim, d_model) -> (d_model, residual_dim)
+                    'b': jnp.zeros(d_model)
+                }
+            }
+    
+    # Create the residual labels (names for each dimension of the residual space)
+    residual_labels = [str(direction) for direction in craft_model.residual_space.basis]
+    
+    # Define the forward function
+    def forward_fn(emb):
+        """Forward pass through the assembled transformer."""
+        # This is a simplified forward that uses the params
+        # In practice, we'd use the full transformer model
+        return model.CompiledTransformerModelOutput(
+            unembedded_output=jnp.zeros((1, 10)),  # Placeholder
+            transformer_output=model.TransformerOutput(
+                layer_outputs=[],
+                residuals=[],
+                attn_logits=[],
+                output=jnp.zeros((1, 10, craft_model.residual_space.num_dims)),
+                input_embeddings=emb
+            )
+        )
+    
+    # For a proper implementation, we need to create a real Haiku transformer
+    # Let me create a more complete version using the model module
+    
+    # Actually, looking at the code more carefully, we need to use the model module
+    # to create a proper compiled transformer
+    
+    # Create a simple forward that applies the assembled weights
+    def make_forward_fn(embedding_modules, params, model_config, craft_model, categorical_output):
+        @hk.transform
+        def transformer_forward(tokens):
+            # Embed tokens
+            token_emb = embedding_modules.token_embed(tokens)
+            # Add position embeddings
+            seq_len = tokens.shape[1]
+            positions = jnp.arange(seq_len)
+            pos_emb = embedding_modules.pos_embed(positions)
+            emb = token_emb + pos_emb
+            
+            # Store layer outputs and residuals
+            layer_outputs = []
+            residuals = [emb]
+            
+            # Apply each layer
+            for layer_idx in range(model_config.num_layers):
+                layer_prefix = f'transformer/layer_{layer_idx}'
+                
+                # Get layer params if they exist
+                attn_params = params.get(f'{layer_prefix}/attn', None)
+                mlp_params = params.get(f'{layer_prefix}/mlp', None)
+                
+                if attn_params is not None:
+                    # Multi-head attention
+                    # Reshape for multi-head attention
+                    num_heads = model_config.num_heads
+                    head_dim = model_config.key_size
+                    d_model = num_heads * head_dim
+                    
+                    # Apply QKV projection
+                    qkv = emb @ attn_params['qkv']['w'] + attn_params['qkv']['b']
+                    # Reshape to (B, T, num_heads, 3*head_dim)
+                    qkv = jnp.reshape(qkv, (qkv.shape[0], qkv.shape[1], num_heads, 3 * head_dim))
+                    # Split into Q, K, V
+                    q, k, v = jnp.split(qkv, 3, axis=-1)
+                    
+                    # Attention scores
+                    attn_logits = jnp.einsum('bthd,bdhd->bthl', q, k) / jnp.sqrt(head_dim)
+                    
+                    # Apply causal mask if needed
+                    if model_config.causal:
+                        mask = jnp.tril(jnp.ones_like(attn_logits))
+                        attn_logits = jnp.where(mask == 0, -1e9, attn_logits)
+                    
+                    # Softmax
+                    attn_weights = jax.nn.softmax(attn_logits, axis=-1)
+                    
+                    # Apply attention to values
+                    attn_output = jnp.einsum('bthl,bdhd->bthd', attn_weights, v)
+                    # Reshape back to (B, T, d_model)
+                    attn_output = jnp.reshape(attn_output, (attn_output.shape[0], attn_output.shape[1], d_model))
+                    
+                    # Output projection
+                    attn_output = attn_output @ attn_params['o']['w'] + attn_params['o']['b']
+                    
+                    # Residual connection
+                    emb = emb + attn_output
+                    residuals.append(emb)
+                    layer_outputs.append(emb)
+                
+                if mlp_params is not None:
+                    # MLP
+                    hidden = emb @ mlp_params['linear1']['w'] + mlp_params['linear1']['b']
+                    hidden = jax.nn.relu(hidden)
+                    mlp_out = hidden @ mlp_params['linear2']['w'] + mlp_params['linear2']['b']
+                    
+                    # Residual connection
+                    emb = emb + mlp_out
+                    residuals.append(emb)
+                    layer_outputs.append(emb)
+            
+            # Unembed
+            unembedded = emb @ embedding_modules.unembed._func.__self__.matrix
+            
+            if categorical_output:
+                output = jnp.argmax(unembedded, axis=-1)
+            else:
+                output = unembedded
+            
+            return model.CompiledTransformerModelOutput(
+                unembedded_output=output,
+                transformer_output=model.TransformerOutput(
+                    layer_outputs=layer_outputs,
+                    residuals=residuals,
+                    attn_logits=[],
+                    output=emb,
+                    input_embeddings=residuals[0]
+                )
+            )
+        return transformer_forward
+    
+    # Create the forward function
+    forward = make_forward_fn(embedding_modules, params, model_config, craft_model, categorical_output)
+    
+    # Initialize the model
+    dummy_input = jnp.zeros((1, 1), dtype=jnp.int32)
+    initial_params = forward.init(jax.random.PRNGKey(0), dummy_input)
+    
+    # Merge with our assembled params (only keep params we actually set)
+    # Start with initial params and update with our assembled weights
+    final_params = initial_params
+    
+    # Update with token and pos embeddings
+    if 'token_embed' in params:
+        final_params['token_embed'] = params['token_embed']
+    if 'pos_embed' in params:
+        final_params['pos_embed'] = params['pos_embed']
+    
+    # Update with layer params
+    for key, value in params.items():
+        if key not in ['token_embed', 'pos_embed']:
+            final_params[key] = value
+    
+    # Create a function to get the compiled model
+    def get_compiled_model():
+        return model.CompiledTransformerModel(
+            forward=forward,
+            params=final_params,
+            config=model_config,
+            residual_labels=residual_labels,
+            categorical_output=categorical_output,
+            causal=causal)
+    
+    return AssembledTransformerModel(
+        forward=forward,
+        get_compiled_model=get_compiled_model,
+        params=final_params,
+        model_config=model_config,
+        residual_labels=residual_labels,
+        input_encoder=None,
+        output_encoder=None)
