@@ -726,7 +726,7 @@ def categorical(sop: SOpT) -> SOpT:
 
 
 def get_encoding(sop: SOp) -> Encoding:
-  return sop.annotations["encoding"]
+  return sop.annotations["encodng"]
 
 
 def is_numerical(sop: SOp) -> bool:
