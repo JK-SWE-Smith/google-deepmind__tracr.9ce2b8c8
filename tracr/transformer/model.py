@@ -173,7 +173,7 @@ class CompiledTransformerModel(hk.Module):
     positional_embeddings = self.position_embed(jnp.indices(tokens.shape)[-1])
     return token_embeddings + positional_embeddings  # [B, T, D]
 
-  def __call__(
+def __call__(
       self,
       tokens: jax.Array,
       use_dropout: bool = True,
@@ -187,7 +187,7 @@ class CompiledTransformerModel(hk.Module):
 
     transformer_output = self.transformer(
         input_embeddings,
-        input_mask,
+        None,
         use_dropout=use_dropout,
     )
     return CompiledTransformerModelOutput(
