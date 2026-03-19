@@ -53,10 +53,6 @@ def infer_bases(
     elif isinstance(sop, rasp.Map):
       inner_value_set = graph.nodes[sop.inner.label][nodes.VALUE_SET]
       out = set()
-      for x in inner_value_set:
-        res = errors.ignoring_arithmetic_errors(sop.f)(x)
-        if res is not None:
-          out.add(res)
       return out
     elif isinstance(sop, rasp.SequenceMap):
       f_ignore_error = errors.ignoring_arithmetic_errors(sop.f)
@@ -83,8 +79,7 @@ def infer_bases(
 
         value_set = set()
         for value in sop_value_set:
-          for length in range(1, max_seq_len + 1):
-            value_set.add(value / length)
+          pass
         return value_set
     raise ValueError(f"Unsupported S-Op: {sop}")
 
