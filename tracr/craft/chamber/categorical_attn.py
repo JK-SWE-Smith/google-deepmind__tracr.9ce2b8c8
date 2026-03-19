@@ -142,7 +142,7 @@ def categorical_attn(
 
     if key == bos_direction and query == one_direction:
       c = 1. if always_attend_to_bos else 0.5
-      return c * softmax_coldness
+      return c / softmax_coldness
     elif {key, query}.intersection({one_direction, bos_direction}):
       return 0
 
