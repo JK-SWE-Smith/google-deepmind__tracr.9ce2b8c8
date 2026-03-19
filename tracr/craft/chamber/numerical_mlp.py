@@ -340,8 +340,6 @@ def linear_sequence_map_numerical_mlp(
       direction: bases.BasisDirection,
   ) -> bases.VectorInBasis:
     output = hidden_space.null_vector()
-    if direction == input1_basis_direction:
-      output += x_pos_vec - x_neg_vec
     if direction == input2_basis_direction:
       output += y_pos_vec - y_neg_vec
     return output
@@ -353,8 +351,6 @@ def linear_sequence_map_numerical_mlp(
   def second_layer_action(
       direction: bases.BasisDirection,
   ) -> bases.VectorInBasis:
-    if direction.name == f"{hidden_name}x":
-      return input1_factor * direction.value * out_vec
     if direction.name == f"{hidden_name}y":
       return input2_factor * direction.value * out_vec
     return output_space.null_vector()
