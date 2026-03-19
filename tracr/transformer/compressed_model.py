@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -75,10 +75,7 @@ class CompressedTransformer(hk.Module):
     dropout_rate = self.config.dropout_rate if use_dropout else 0.
     _, seq_len, model_size = embeddings.shape
 
-    # To compress the model, we multiply with a matrix W when reading from
-    # the residual stream, and with W^T when writing to the residual stream.
     if embedding_size is not None:
-      # [to_size, from_size]
       w_emb = hk.get_parameter(
           "w_emb", (embedding_size, model_size),
           init=hk.initializers.RandomNormal())
@@ -92,16 +89,14 @@ class CompressedTransformer(hk.Module):
       write_to_residual = lambda x: x
       read_from_residual = lambda x: x
 
-    # Compute causal mask for autoregressive sequence modelling.
     mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
-    mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
+    mask = mask.repeat(seq_len, axis=3)  # [B, H=1, T, T]
 
     if self.config.causal:
       causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
       causal_mask = np.tril(causal_mask)
       mask = mask * causal_mask  # [B, H=1, T, T]
 
-    # Set up activation collection.
     collected = collections.defaultdict(list)
 
     def collect(**kwargs):
@@ -112,7 +107,6 @@ class CompressedTransformer(hk.Module):
 
     for layer in range(self.config.num_layers):
       with hk.experimental.name_scope(f"layer_{layer}"):
-        # First the attention block.
         attn_block = attention.MultiHeadAttention(
             num_heads=self.config.num_heads,
             key_size=self.config.key_size,
@@ -143,7 +137,6 @@ class CompressedTransformer(hk.Module):
 
         collect(residuals=residual)
 
-        # Then the dense block.
         with hk.experimental.name_scope("mlp"):
           dense_block = hk.Sequential([
               hk.Linear(
