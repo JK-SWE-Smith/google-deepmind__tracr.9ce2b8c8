@@ -118,8 +118,6 @@ def sequence_map_categorical_mlp(
     raise ValueError("Input spaces to a SequenceMap must be disjoint. "
                      "If input spaces are the same, use Map instead!")
 
-  input_space = bases.direct_sum(input1_space, input2_space, one_space)
-
   def to_hidden(x, y):
     return bases.BasisDirection(hidden_name, (x.name, x.value, y.name, y.value))
 
@@ -143,17 +141,10 @@ def sequence_map_categorical_mlp(
       dir1 = direction
       out = hidden_space.null_vector()
       for dir2 in input2_space.basis:
-        vector = bases.VectorInBasis(
-            [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
-        )
         out = out.add_directions(vector)
     else:
-      dir2 = direction
       out = hidden_space.null_vector()
       for dir1 in input1_space.basis:
-        vector = bases.VectorInBasis(
-            [to_hidden(dir1, dir2)], np.array([1]), _basis_is_sorted=True
-        )
         out = out.add_directions(vector)
     return out
 
@@ -162,13 +153,9 @@ def sequence_map_categorical_mlp(
 
   def operation_fn(direction):
     dir1, dir2 = from_hidden(direction)
-    output_direction = operation(dir1, dir2)
     if output_direction in output_space:
       return output_space.vector_from_basis_direction(output_direction)
     else:
       return output_space.null_vector()
-
-  second_layer = vectorspace_fns.Linear.from_action(hidden_space, output_space,
-                                                    operation_fn)
 
   return transformers.MLP(first_layer, second_layer)
