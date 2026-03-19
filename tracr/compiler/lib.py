@@ -329,7 +329,7 @@ def make_count_less_freq(n: int) -> rasp.SOp:
 
 
 def make_count(sop, token):
-  """Returns the count of `token` in `sop`.
+    """Returns the count of `token` in `sop`.
 
   The output sequence contains this count in each position.
 
@@ -344,8 +344,11 @@ def make_count(sop, token):
     sop: Sop to count tokens in.
     token: Token to count.
   """
-  return rasp.SelectorWidth(rasp.Select(
-      sop, sop, lambda k, q: k == token)).named(f"count_{token}")
+    bools = rasp.numerical(sop == token).named("bools")
+    select_all = rasp.Select(rasp.indices, rasp.indices,
+                             rasp.Comparison.TRUE).named("select_all")
+    return rasp.numerical(rasp.Aggregate(select_all, bools,
+                                         default=0)).named("count")
 
 
 def make_nary_sequencemap(f, *sops):
