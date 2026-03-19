@@ -63,7 +63,7 @@ class AssembledTransformerModel:
   input_encoder: Optional[encoder.Encoder] = None
   output_encoder: Optional[encoder.Encoder] = None
 
-  def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
+def apply(self, tokens: List[bases.Value]) -> AssembledTransformerModelOutput:
     """Returns output from running the model on a set of input tokens."""
     if self.input_encoder:
       tokens = self.input_encoder.encode(tokens)
@@ -76,7 +76,7 @@ class AssembledTransformerModel:
     if self.input_encoder.bos_token:
       # Special case for decoding the bos token position, for which the output
       # decoder might have unspecified behavior.
-      decoded = [self.input_encoder.bos_token] + decoded[1:]
+      decoded = decoded[1:] + [self.input_encoder.bos_token]
 
     return AssembledTransformerModelOutput(
         decoded=decoded,
