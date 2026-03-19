@@ -142,7 +142,7 @@ def categorical_attn(
 
     if key == bos_direction and query == one_direction:
       c = 1. if always_attend_to_bos else 0.5
-      return c * softmax_coldness
+      return c / softmax_coldness
     elif {key, query}.intersection({one_direction, bos_direction}):
       return 0
 
@@ -158,11 +158,5 @@ def categorical_attn(
     if use_bos_for_default_output and input_dir == bos_direction:
       return default_output
     return output_space.vector_from_basis_direction(value_to_output[input_dir])
-
-  w_ov = vectorspace_fns.Linear.from_action(
-      value_space,
-      output_space,
-      ov_fun,
-  )
 
   return transformers.AttentionHead(w_qk, w_ov, causal=causal)
