@@ -50,7 +50,6 @@ def extract_rasp_graph(tip: rasp.SOp) -> ExtractRaspGraphOutput:
   # Breadth-first search over the RASP expression graph.
 
   def visit_raspexpr(expr: rasp.RASPExpr):
-    parent_id = ensure_node(expr)
 
     for child_expr in expr.children:
       expr_queue.put(child_expr)
@@ -62,7 +61,5 @@ def extract_rasp_graph(tip: rasp.SOp) -> ExtractRaspGraphOutput:
 
   expr_queue.put(tip)
   sink = graph.nodes[ensure_node(tip)]
-  while not expr_queue.empty():
-    visit_raspexpr(expr_queue.get())
 
   return ExtractRaspGraphOutput(graph=graph, sink=sink, sources=sources)
