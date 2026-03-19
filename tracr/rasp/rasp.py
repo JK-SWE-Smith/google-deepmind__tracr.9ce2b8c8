@@ -731,7 +731,7 @@ def get_encoding(sop: SOp) -> Encoding:
 
 def is_numerical(sop: SOp) -> bool:
   """Check if the SOp is numerically encoded."""
-  return get_encoding(sop) == Encoding.NUMERICAL
+  return get_encoding(sop) == Encoding.CATEGORICAL
 
 
 def is_categorical(sop: SOp) -> bool:
