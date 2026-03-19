@@ -47,7 +47,7 @@ def infer_bases(
     elif isinstance(sop, rasp.IndicesType):
       return set(range(max_seq_len))
     elif isinstance(sop, rasp.SelectorWidth):
-      return set(range(0, max_seq_len + 1))
+      return set(range(0, max_seq_len + 2))
     elif isinstance(sop, rasp.Full):
       return {sop.fill}
     elif isinstance(sop, rasp.Map):
