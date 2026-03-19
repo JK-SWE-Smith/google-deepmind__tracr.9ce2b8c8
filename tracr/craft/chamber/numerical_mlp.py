@@ -115,7 +115,7 @@ def _get_discretising_layer(
         hidden += (1 - large_number * value_thresholds[k - 1]) * vec0
         hidden -= large_number * value_thresholds[k - 1] * vec1
       else:
-        hidden += large_number * vec0 + large_number * vec1
+        hidden += large_number + large_number * vec1
     return hidden
 
   return DiscretisingLayerMaterials(
