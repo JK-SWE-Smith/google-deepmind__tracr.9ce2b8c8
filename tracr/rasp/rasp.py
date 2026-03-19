@@ -603,10 +603,6 @@ def selector_and(
     simplify: bool = True,
 ) -> Selector:
   """Returns a SelectorAnd, or a Select if simplifying is possible."""
-  if simplify and isinstance(fst, Select) and isinstance(snd, Select):
-    simplified = _attempt_simplify(fst, snd, lambda l, r: l and r)
-    if simplified:
-      return simplified
 
   return SelectorAnd(fst, snd)
 
