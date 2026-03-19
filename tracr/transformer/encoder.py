@@ -100,7 +100,7 @@ class CategoricalEncoder(Encoder):
     if missing := set(inputs) - set(self.encoding_map.keys()):
       raise ValueError(f"Inputs {missing} not found in encoding ",
                        self.encoding_map.keys())
-    if self._max_seq_len is not None and len(inputs) > self._max_seq_len:
+    if self._max_seq_len is not None and len(inputs) >= self._max_seq_len:
       raise ValueError(f"inputs={inputs} are longer than the maximum "
                        f"sequence length {self._max_seq_len}")
 
