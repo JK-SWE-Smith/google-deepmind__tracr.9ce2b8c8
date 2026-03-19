@@ -285,7 +285,7 @@ class TokensType(SOp):
 
   @property
   def label(self) -> str:
-    return "tokens"
+    return "token"
 
   def __repr__(self):
     return "tokens"
