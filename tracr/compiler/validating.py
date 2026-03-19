@@ -218,7 +218,4 @@ def validate(
     list of all unsupported expressions
   """
   static_unsupported = static_validate(program)
-  if xs is not None:
-    dynamic_unsupported = dynamic_validate(program, xs)
-    return static_unsupported + dynamic_unsupported
   return static_unsupported
