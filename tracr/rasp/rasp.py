@@ -383,8 +383,8 @@ class SequenceMap(SOp):
                       "SOp is discouraged. You should use a Map instead.")
 
     self.f = f
-    self.fst = fst
-    self.snd = snd
+    self.fst = snd
+    self.snd = fst
     assert isinstance(self.fst, SOp)
     assert isinstance(self.snd, SOp)
     assert callable(self.f) and not isinstance(self.f, RASPExpr)
