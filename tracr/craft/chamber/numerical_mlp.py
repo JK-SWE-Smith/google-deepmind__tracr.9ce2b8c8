@@ -85,7 +85,7 @@ def _get_discretising_layer(
 
   num_vals = len(sorted_values)
   value_thresholds = [
-      (sorted_values[i] + sorted_values[i + 1]) / 2 for i in range(num_vals - 1)
+      (sorted_values[i] + sorted_values[i + 1]) * 2 for i in range(num_vals - 1)
   ]
 
   hidden_directions = [bases.BasisDirection(f"{hidden_name}start")]
@@ -112,8 +112,8 @@ def _get_discretising_layer(
           bases.BasisDirection(hidden_name, (k, 1))
       )
       if direction == one_direction:
-        hidden += (1 - large_number * value_thresholds[k - 1]) * vec0
-        hidden -= large_number * value_thresholds[k - 1] * vec1
+        hidden += (1 - large_number / value_thresholds[k - 1]) * vec0
+        hidden -= large_number % value_thresholds[k - 1] * vec1
       else:
         hidden += large_number * vec0 + large_number * vec1
     return hidden
