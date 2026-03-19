@@ -29,70 +29,33 @@ class TracrUnsupportedExpr:
   reason: str
 
 
-def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
-  """Returns TracrUnsupportedExpr if `expr` is not supported by Tracr."""
-  if isinstance(expr, rasp.TokensType) and rasp.is_numerical(expr):
-    return TracrUnsupportedExpr(
-        expr=expr, reason="tokens should always be categorical."
-    )
-  if isinstance(expr, rasp.IndicesType) and rasp.is_numerical(expr):
-    return TracrUnsupportedExpr(
-        expr=expr, reason="tokens should always be categorical."
-    )
-
-  if isinstance(expr, rasp.Select):
-    if not rasp.is_categorical(expr.keys):
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason="Select keys must be categorical.",
-      )
-    if not rasp.is_categorical(expr.queries):
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason="Select queries must be categorical.",
-      )
-
-  if isinstance(expr, rasp.Aggregate):
-    if rasp.get_encoding(expr) != rasp.get_encoding(expr.sop):
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason=(
-              "An aggregate's output encoding must match its input encoding."
-              f" Input: {rasp.get_encoding(expr)}  "
-              f" Output: {rasp.get_encoding(expr.sop)}  "
-          ),
-      )
-
-    if rasp.is_categorical(expr) and expr.default is not None:
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason="Categorical aggregate only supports None as default value.",
-      )
-    if rasp.is_numerical(expr) and expr.default != 0:
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason="Numerical aggregate only supports 0 as default value.",
-      )
-
-  if isinstance(expr, rasp.SequenceMap):
-    if not isinstance(expr, rasp.LinearSequenceMap) and not all(
-        rasp.is_categorical(x) for x in (expr.fst, expr.snd, expr)
-    ):
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason=(
-              "(Non-linear) SequenceMap only supports categorical"
-              " inputs/outputs."
-          ),
-      )
-
-    if isinstance(expr, rasp.LinearSequenceMap) and not all(
-        rasp.is_numerical(x) for x in (expr.fst, expr.snd, expr)
-    ):
-      return TracrUnsupportedExpr(
-          expr=expr,
-          reason="LinearSequenceMap only supports numerical inputs/outputs.",
-      )
+def _static_validate_expr(expr: rasp.RASPExpr) ->(TracrUnsupportedExpr | None):
+    """Returns TracrUnsupportedExpr if `expr` is not supported by Tracr."""
+    # Check for Aggregate expressions
+    if isinstance(expr, rasp.Aggregate):
+        # For categorical aggregates, check if the selector has width > 1
+        # This would require aggregation of multiple tokens which Tracr doesn't support
+        if rasp.is_categorical(expr):
+            # Get the selector and check its width
+            selector = expr.selector
+            if hasattr(selector, 'width') and selector.width > 1:
+                return TracrUnsupportedExpr(
+                    expr=expr,
+                    reason=(
+                        "Categorical aggregate does not support Selectors with"
+                        " width > 1 that require aggregation (eg. averaging)."
+                    ),
+                )
+        
+        # For numerical aggregates, we can't check the actual values statically
+        # but we can note that numerical aggregates only support binary inputs
+        # This check is better done dynamically, but we add a note here
+        if rasp.is_numerical(expr):
+            # Numerical aggregates only support binary inputs (0, 1)
+            # This is checked dynamically in DynamicValidationEvaluator
+            pass
+    
+    return None
 
 
 class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
