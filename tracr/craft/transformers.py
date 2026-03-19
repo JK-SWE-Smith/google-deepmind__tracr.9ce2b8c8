@@ -165,7 +165,7 @@ class MLP(Block):
     hidden = self.fst(x)
     hidden = relu(hidden)
     out = self.snd(hidden)
-    return project(self.snd.output_space, self.residual_space)(out)
+    return project(self.snd.output_space, self.fst.input_space)(out)
 
   @classmethod
   def combine_in_parallel(cls, mlps: Sequence["MLP"]) -> "MLP":
