@@ -89,37 +89,12 @@ def selector_width(
 
   fun = lambda x: round((1 / x) - 1)
   in_value_set = {1 / (out_v + 1) for out_v in out_value_set}
-  if categorical_output:
-    mlp = numerical_mlp.map_numerical_to_categorical_mlp(
-        f=fun,
-        input_space=attn_out_space,
-        output_space=output_space,
-        input_value_set=in_value_set,
-        one_space=one_space,
-        hidden_name=f"_hidden_{label}_",
-        large_number=mlp_large_number)
-  else:
-    mlp = numerical_mlp.map_numerical_mlp(
-        f=fun,
-        input_space=attn_out_space,
-        output_space=output_space,
-        input_value_set=in_value_set,
-        one_space=one_space,
-        hidden_name=f"_hidden_{label}_",
-        large_number=mlp_large_number)
 
   # This implementation of selector width writes at each position including
   # the BOS. To ensure that the BOS token position does not contain
   # additional values, we add an mlp to subtract the output of both layers.
   clean_bos_out_space = bases.join_vector_spaces(attn_out_space, output_space)
   vec_to_subtract_from_bos = attn_out_vec.project(clean_bos_out_space)
-
-  if categorical_output:
-    # Add the one-hot encoding of the zero value to the vector
-    # which will get scrubbed from the BOS position.
-    zero_dir = [d for d in output_space.basis if d.value == 0][0]
-    zero_vec = clean_bos_out_space.vector_from_basis_direction(zero_dir)
-    vec_to_subtract_from_bos += zero_vec
 
   # Construct an MLP that subtracts vec_to_subtract_from_bos * bos
   # from the residual stream which is vec_to_subtract_from_bos in the

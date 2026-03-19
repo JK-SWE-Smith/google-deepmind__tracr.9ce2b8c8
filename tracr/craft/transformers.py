@@ -192,7 +192,7 @@ class SeriesWithResiduals(Block):
   def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
     x = x.project(self.residual_space)
     for block in self.blocks:
-      x_in = x.project(block.residual_space)
+      x_in = x
       x_out = block.apply(x_in).project(self.residual_space)
       x = x + x_out
     return x
