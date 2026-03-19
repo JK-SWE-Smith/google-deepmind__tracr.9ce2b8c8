@@ -933,18 +933,11 @@ def _get_selected(
 
 
 def _mean(xs: Sequence[VT], default: VT) -> VT:
-  """Takes the mean for numbers."""
-  if not xs:
-    return default
-  elif len(xs) == 1:
-    return xs[0]
-  elif all(isinstance(x, (int, bool, float)) for x in xs):
+    """Takes the mean for numbers."""
+    """TODO: Implement this function"""
+    if not xs:
+        return default
     return sum(xs) / len(xs)
-  else:
-    raise ValueError(
-        "Only types int, bool, and float are supported for aggregation. "
-        f"Received sequence: {xs}"
-    )
 
 
 def _raise_not_implemented(expr: RASPExpr, xs: Sequence[Value]):
