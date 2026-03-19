@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -109,69 +109,6 @@ class CompressedTransformer(hk.Module):
         collected[k].append(v)
 
     residual = write_to_residual(embeddings)
-
-    for layer in range(self.config.num_layers):
-      with hk.experimental.name_scope(f"layer_{layer}"):
-        # First the attention block.
-        attn_block = attention.MultiHeadAttention(
-            num_heads=self.config.num_heads,
-            key_size=self.config.key_size,
-            model_size=model_size,
-            w_init=initializer,
-            name="attn")
-
-        attn_in = residual
-        if unembed_at_every_layer:
-          attn_in = read_from_residual(attn_in)
-        attn_in = layer_norm(attn_in)
-        attn_out = attn_block(attn_in, attn_in, attn_in, mask=mask)
-        attn_out, attn_logits = attn_out.out, attn_out.logits
-        if dropout_rate > 0:
-          attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
-
-        if unembed_at_every_layer:
-          collect(layer_outputs=attn_out, attn_logits=attn_logits)
-        else:
-          collect(
-              layer_outputs=read_from_residual(attn_out),
-              attn_logits=attn_logits,
-          )
-
-        if unembed_at_every_layer:
-          attn_out = write_to_residual(attn_out)
-        residual = residual + attn_out
-
-        collect(residuals=residual)
-
-        # Then the dense block.
-        with hk.experimental.name_scope("mlp"):
-          dense_block = hk.Sequential([
-              hk.Linear(
-                  self.config.mlp_hidden_size,
-                  w_init=initializer,
-                  name="linear_1"),
-              self.config.activation_function,
-              hk.Linear(model_size, w_init=initializer, name="linear_2"),
-          ])
-
-        dense_in = residual
-        if unembed_at_every_layer:
-          dense_in = read_from_residual(dense_in)
-        dense_in = layer_norm(dense_in)
-        dense_out = dense_block(dense_in)
-        if dropout_rate > 0:
-          dense_out = hk.dropout(hk.next_rng_key(), dropout_rate, dense_out)
-
-        if unembed_at_every_layer:
-          collect(layer_outputs=dense_out)
-        else:
-          collect(layer_outputs=read_from_residual(dense_out))
-
-        if unembed_at_every_layer:
-          dense_out = write_to_residual(dense_out)
-        residual = residual + dense_out
-
-        collect(residuals=residual)
 
     output = read_from_residual(residual)
     output = layer_norm(output)
