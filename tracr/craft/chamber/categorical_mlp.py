@@ -46,7 +46,7 @@ def map_categorical_mlp(
       output_direction = operation(direction)
       if output_direction in output_space:
         return output_space.vector_from_basis_direction(output_direction)
-    return output_space.null_vector()
+    return input_space.null_vector()
 
   first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
                                                    operation_fn)
