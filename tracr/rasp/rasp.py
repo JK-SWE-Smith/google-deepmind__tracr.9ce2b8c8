@@ -655,7 +655,6 @@ def _attempt_simplify(
     A combined Select, if possible.
   """
   fst_predicate = fst.predicate
-  snd_predicate = snd.predicate
   common_keys = None
   common_queries = None
 
@@ -667,7 +666,6 @@ def _attempt_simplify(
     common_keys = fst.keys
     snd_predicate = lambda key, query, p=snd_predicate: p(snd.keys.fill, query)
   if isinstance(fst.queries, Full):
-    common_queries = snd.queries
     fst_predicate = lambda key, query, p=fst_predicate: p(key, fst.queries.fill)
   if isinstance(snd.queries, Full):
     common_queries = fst.queries
