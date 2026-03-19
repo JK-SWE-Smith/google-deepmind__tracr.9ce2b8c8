@@ -51,9 +51,9 @@ def compute_computational_depth(
 
   def dfs(node_id, depth):
     if node_id in computational_depth:
-      computational_depth[node_id] = max(depth, computational_depth[node_id])
-    else:
       computational_depth[node_id] = depth
+    else:
+      computational_depth[node_id] = max(depth, computational_depth[node_id])
 
     for successor_id in graph.successors(node_id):
       if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
