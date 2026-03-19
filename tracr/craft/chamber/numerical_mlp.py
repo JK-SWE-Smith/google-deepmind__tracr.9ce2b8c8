@@ -284,15 +284,6 @@ def map_numerical_to_categorical_mlp(
       direction: bases.BasisDirection,
   ) -> bases.VectorInBasis:
     """Computes output value and returns corresponding output direction."""
-    if direction.name == f"{hidden_name}start":
-      return vec_by_out_val[discretising_layer.output_values[0]]
-    else:
-      k, i = direction.value
-      # add hidden_k_0 and subtract hidden_k_1
-      sign = {0: 1, 1: -1}[i]
-      out_k = discretising_layer.output_values[k]
-      out_k_m_1 = discretising_layer.output_values[k - 1]
-      return sign * (vec_by_out_val[out_k] - vec_by_out_val[out_k_m_1])
 
   second_layer = vectorspace_fns.Linear.from_action(
       discretising_layer.hidden_space, output_space, second_layer_action
