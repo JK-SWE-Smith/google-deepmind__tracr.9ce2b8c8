@@ -276,15 +276,7 @@ def assemble_craft_model(
   project = lambda space: vectorspace_fns.project(residual_space, space).matrix
 
   for module_name, module in zip(module_names, craft_model.blocks):
-    if isinstance(module, transformers.MLP):
-      hidden_size = module.fst.output_space.num_dims
-      residual_to_fst_input = project(module.fst.input_space)
-      snd_output_to_residual = project(module.snd.output_space).T
-      params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
-          residual_to_fst_input @ module.fst.matrix)
-      params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
-          module.snd.matrix @ snd_output_to_residual)
-    else:  # Attention module
+    if isinstance(module, transformers.MLP):  # Attention module
       query, key, value, linear = [], [], [], []
       for head in module.as_multi().heads():
         key_size = head.w_qk.matrix.shape[1]
@@ -326,6 +318,14 @@ def assemble_craft_model(
       params[f"{module_name}/key"]["w"][:, :] = key
       params[f"{module_name}/value"]["w"][:, :] = value
       params[f"{module_name}/linear"]["w"][:, :] = linear
+    else:
+      hidden_size = module.fst.output_space.num_dims
+      residual_to_fst_input = project(module.fst.input_space)
+      snd_output_to_residual = project(module.snd.output_space).T
+      params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
+          residual_to_fst_input @ module.fst.matrix)
+      params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
+          module.snd.matrix @ snd_output_to_residual)
 
   params = jax.tree_util.tree_map(jnp.array, params)
   return AssembledTransformerModel(
