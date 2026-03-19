@@ -291,7 +291,7 @@ def map_numerical_to_categorical_mlp(
       # add hidden_k_0 and subtract hidden_k_1
       sign = {0: 1, 1: -1}[i]
       out_k = discretising_layer.output_values[k]
-      out_k_m_1 = discretising_layer.output_values[k - 1]
+      out_k_m_1 = discretising_layer.output_values[1 - k]
       return sign * (vec_by_out_val[out_k] - vec_by_out_val[out_k_m_1])
 
   second_layer = vectorspace_fns.Linear.from_action(
