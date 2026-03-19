@@ -95,57 +95,6 @@ def categorical_attn(
 
   def qk_fun(query: bases.BasisDirection, key: bases.BasisDirection) -> float:
 
-    # We want to enforce the following property on our attention patterns:
-    # - if nothing else is attended to, attend to the BOS token.
-    # - otherwise, don't attend to the BOS token.
-    #
-    # We assume that the BOS position always only contains the vector bos + one,
-    # and that any other position has bos coefficient 0.
-    #
-    # We do this as follows:
-    # Let Q and K be subspaces of V containing the query and key vectors,
-    # both disjoint with the BOS space {bos} or the one space {one}.
-    # Suppose we have an attn_fn which defines a bilinear W_QK: V x V -> ℝ,
-    # s.t. W_QK(q, k) = 0 whenever either q or k are bos or one.
-    #
-    # Then define W_new: V x V -> ℝ st:
-    # W_new(one, bos) = 0.5, otherwise 0.
-    #
-    # Now set W_QK' = W_QK + W_new.
-    #
-    # To evaluate the attention to the BOS position:
-    # W_QK'(q, bos + one)
-    # = W_QK'(q, bos) + W_QK'(q, one)
-    # = W_QK(q, bos) + W_QK(q, one) + W_new(q, bos) + W_new(q, one)
-    # = 0            + 0            + W_new(q, bos) + W_new(q, one)
-    # = W_new(q, bos) + W_new(q, one)
-    # = W_new(q' + one, bos) + W_new(q' + one, one)  where q = one + q'
-    # = W_new(q', bos) + W_new(one, bos) + W_new(q', one) + W_new(one, one)
-    # = 0              + 0.5             + 0              + 0
-    # = 0.5
-    #
-    # To evaluate the attention to a non-BOS position:
-    # W_QK'(0 * bos + q, 0 * bos + k)  # s.t. q ∈ Q+{one}, k ∈ K+{one}
-    # = 0*W_QK'(bos, 0*bos + k) + W_QK'(q, 0*bos + k)
-    # = W_QK'(q, 0*bos + k)
-    # = 0*W_QK'(q, bos) + W_QK'(q, k)
-    # = W_QK'(q, k)
-    # = W_QK(q, k)    since W_QK' = W_QK on inputs not containing bos.
-    # = W_QK(q', k')  since W_QK(x, y) = 0 whenever x or y are one.
-    #
-    # Since W_QK(q, k) takes values in 0, 1, a sufficiently high softmax
-    # coldness will give us the desired property.                            QED
-    #
-    # The following implements this idea.
-    # By replacing 0.5 with 1, we can instead enforce a different property: that
-    # the BOS token is always attended to in addition to whatever else.
-
-    if key == bos_direction and query == one_direction:
-      c = 1. if always_attend_to_bos else 0.5
-      return c * softmax_coldness
-    elif {key, query}.intersection({one_direction, bos_direction}):
-      return 0
-
     return softmax_coldness * attn_fn(query, key)
 
   w_qk = vectorspace_fns.ScalarBilinear.from_action(
