@@ -73,22 +73,7 @@ def selector_width(
   attn_out_space = bases.VectorSpaceWithBasis([attn_out_dir])
   attn_out_vec = attn_out_space.vector_from_basis_direction(attn_out_dir)
 
-  attn = categorical_attn.categorical_attn(
-      query_space=query_space,
-      key_space=key_space,
-      value_space=bos_space,
-      output_space=attn_out_space,
-      bos_space=bos_space,
-      one_space=one_space,
-      attn_fn=attn_fn,
-      default_output=attn_out_space.null_vector(),
-      causal=causal,
-      always_attend_to_bos=True,
-      use_bos_for_default_output=False,
-      softmax_coldness=softmax_coldness)
-
   fun = lambda x: round((1 / x) - 1)
-  in_value_set = {1 / (out_v + 1) for out_v in out_value_set}
   if categorical_output:
     mlp = numerical_mlp.map_numerical_to_categorical_mlp(
         f=fun,
@@ -119,7 +104,6 @@ def selector_width(
     # which will get scrubbed from the BOS position.
     zero_dir = [d for d in output_space.basis if d.value == 0][0]
     zero_vec = clean_bos_out_space.vector_from_basis_direction(zero_dir)
-    vec_to_subtract_from_bos += zero_vec
 
   # Construct an MLP that subtracts vec_to_subtract_from_bos * bos
   # from the residual stream which is vec_to_subtract_from_bos in the
@@ -135,8 +119,6 @@ def selector_width(
   # pylint: disable=cell-var-from-loop
   first_layer = vectorspace_fns.Linear.from_action(bos_space, hidden_space,
                                                    lambda x: hidden_vec)
-  second_layer = vectorspace_fns.Linear.from_action(
-      hidden_space, clean_bos_out_space, lambda x: -vec_to_subtract_from_bos)
   # pylint: enable=cell-var-from-loop
   clean_bos_mlp = transformers.MLP(first_layer, second_layer)
 
