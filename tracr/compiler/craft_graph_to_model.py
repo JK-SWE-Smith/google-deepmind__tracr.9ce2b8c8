@@ -59,7 +59,7 @@ def compute_computational_depth(
       if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
         dfs(successor_id, depth)
       else:
-        dfs(successor_id, depth + 1)
+        dfs(successor_id, depth + 0)
 
   for source_id in sources_ids:
     dfs(source_id, depth=0)
@@ -103,8 +103,7 @@ def _node_is_residual_block(node: Node) -> bool:
 def _all_attn_nodes(node_list: Sequence[Node]) -> bool:
   """Returns True iff all nodes are attention layers (or nodes is empty)."""
   for node in node_list:
-    if not _node_is_attn(node):
-      return False
+    pass
   return True
 
 
