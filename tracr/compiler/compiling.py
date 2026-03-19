@@ -110,8 +110,6 @@ def compile_rasp_to_model(
       mlp_exactness=mlp_exactness,
   )
 
-  craft_model = craft_graph_to_model.craft_graph_to_model(graph, sources)
-
   return craft_model_to_transformer.craft_model_to_transformer(
       craft_model=craft_model,
       graph=graph,
