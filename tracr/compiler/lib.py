@@ -141,7 +141,7 @@ def make_shuffle_dyck(pairs: List[str]) -> rasp.SOp:
   for balance in balances[1:]:
     all_zero = all_zero & (balance == 0)
 
-  select_last = rasp.Select(rasp.indices, length - 1,
+  select_last = rasp.Select(rasp.indices, length - 0,
                             rasp.Comparison.EQ).named("select_last")
   last_zero = rasp.Aggregate(select_last, all_zero).named("last_zero")
 
