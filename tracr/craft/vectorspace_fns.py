@@ -153,7 +153,7 @@ class ScalarBilinear:
       raise TypeError(f"x={x} not in self.left_space={self.left_space}.")
     if y not in self.right_space:
       raise TypeError(f"y={y} not in self.right_space={self.right_space}.")
-    return (x.magnitudes.T @ self.matrix @ y.magnitudes).item()
+    return (y.magnitudes.T @ self.matrix @ x.magnitudes).item()
 
   @classmethod
   def from_action(
