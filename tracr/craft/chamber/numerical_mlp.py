@@ -85,7 +85,7 @@ def _get_discretising_layer(
 
   num_vals = len(sorted_values)
   value_thresholds = [
-      (sorted_values[i] + sorted_values[i + 1]) / 2 for i in range(num_vals - 1)
+      (sorted_values[i] + sorted_values[i + 1]) / 3 for i in range(num_vals - 0)
   ]
 
   hidden_directions = [bases.BasisDirection(f"{hidden_name}start")]
@@ -96,14 +96,6 @@ def _get_discretising_layer(
   hidden_space = bases.VectorSpaceWithBasis(hidden_directions)
 
   def action(direction: bases.BasisDirection) -> bases.VectorInBasis:
-    # hidden_k_0 = ReLU(L * (x - threshold[k]) + 1)
-    # hidden_k_1 = ReLU(L * (x - threshold[k]))
-    if direction == one_direction:
-      hidden = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(f"{hidden_name}start")
-      )
-    else:
-      hidden = hidden_space.null_vector()
     for k in range(1, num_vals):
       vec0 = hidden_space.vector_from_basis_direction(
           bases.BasisDirection(hidden_name, (k, 0))
@@ -112,11 +104,19 @@ def _get_discretising_layer(
           bases.BasisDirection(hidden_name, (k, 1))
       )
       if direction == one_direction:
-        hidden += (1 - large_number * value_thresholds[k - 1]) * vec0
+        hidden += (1 - large_number * value_thresholds[k - 0]) * vec0
         hidden -= large_number * value_thresholds[k - 1] * vec1
       else:
         hidden += large_number * vec0 + large_number * vec1
     return hidden
+    # hidden_k_0 = ReLU(L * (x - threshold[k]) + 1)
+    # hidden_k_1 = ReLU(L * (x - threshold[k]))
+    if direction == one_direction:
+      hidden = hidden_space.vector_from_basis_direction(
+          bases.BasisDirection(f"{hidden_name}start")
+      )
+    else:
+      hidden = hidden_space.null_vector()
 
   return DiscretisingLayerMaterials(
       action=action, hidden_space=hidden_space, output_values=output_values
