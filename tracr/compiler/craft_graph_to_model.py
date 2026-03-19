@@ -116,10 +116,9 @@ def _all_mlp_nodes(node_list: Sequence[Node]) -> bool:
   return True
 
 
-def _allocate_modules_to_layers(
-    graph: nx.DiGraph, sources: Sequence[Node]
-) -> Dict[int, int]:
-  """Allocate all nodes in compute graph to layers.
+def _allocate_modules_to_layers(graph: nx.DiGraph, sources: Sequence[Node]
+    ) -> Dict[int, int]:
+    """Allocate all nodes in compute graph to layers.
 
   First, computes the longest path from the input to each node that is a model
   component (not input and output nodes). The longest path to a model component
@@ -141,60 +140,67 @@ def _allocate_modules_to_layers(
     A dict mapping from node ids to layer indices, where 0, 1, 2, 3, ...
     are in the order attention, mlp, attention, mlp, ...
   """
-  layer_allocation: Dict[int, int] = collections.defaultdict(lambda: -1)
-  depth_by_node_id: Dict[int, int] = dict()
-  nodes_by_depth: Dict[int, List[Node]] = collections.defaultdict(list)
-  computational_depth = compute_computational_depth(
-      graph, [src[nodes.ID] for src in sources]
-  )
-  for node_id, node in graph.nodes.items():
-    if (
-        _node_is_mlp(node)
-        or _node_is_attn(node)
-        or _node_is_residual_block(node)
-    ):
-      # Node is a model component
-      depth = computational_depth[node_id]
-      depth_by_node_id[node_id] = depth
-      nodes_by_depth[depth].append(node)
+    # Compute depth for each model component (attention/MLP) in the graph.
+    # Depth = longest path from source to this node counting model components.
+    depth = {}
 
-  # If at level `depth` there are only attention heads and at level `depths + 1`
-  # there are only MLPs, we can condense them into one level
-  # TODO(b/255936816): Think about improving this heuristic. The heuristic is
-  # not optimal, and only catches very basic opportunities for optimization. It
-  # is easy to come up with opportunities for optimization that it does not
-  # catch.
-  min_depth, max_depth = min(nodes_by_depth.keys()), max(nodes_by_depth.keys())
-  depth = min_depth
-  while depth < max_depth:
-    if _all_attn_nodes(nodes_by_depth[depth]) and _all_mlp_nodes(
-        nodes_by_depth[depth + 1]
-    ):
-      # Condense by decrementing the depth of all nodes starting from depth+1
-      for update_depth in range(depth + 1, max_depth + 1):
-        for node in nodes_by_depth[update_depth]:
-          node_id = node[nodes.ID]
-          depth_by_node_id[node_id] = update_depth - 1
-        nodes_by_depth[update_depth - 1].extend(nodes_by_depth[update_depth])
-        nodes_by_depth[update_depth] = []
-      max_depth -= 1
-    depth += 1
+    def dfs(node_id, current_depth):
+        if node_id in depth:
+            depth[node_id] = max(current_depth, depth[node_id])
+        else:
+            depth[node_id] = current_depth
 
-  # Allocate nodes to layers by depth, ensuring attn -> mlp -> attn -> mlp ...
-  current_layer = 0
-  current_depth = 1
-  for node_id, depth in sorted(depth_by_node_id.items(), key=lambda x: x[1]):
-    while depth > current_depth:
-      current_depth += 1
-      current_layer += 2
-    if depth == current_depth:
-      if _node_is_residual_block(graph.nodes[node_id]):
-        layer_allocation[node_id] = current_layer
-      else:
-        is_mlp = _node_is_mlp(graph.nodes[node_id])
-        layer_allocation[node_id] = current_layer + int(is_mlp)
+        for successor_id in graph.successors(node_id):
+            node = graph.nodes[successor_id]
+            block = node.get(nodes.MODEL_BLOCK)
+            # Only count model components (attention/MLP) in depth calculation
+            if block and isinstance(block, (transformers.AttentionHead,
+                                            transformers.MultiAttentionHead,
+                                            transformers.MLP)):
+                dfs(successor_id, current_depth + 1)
+            else:
+                dfs(successor_id, current_depth)
 
-  return layer_allocation
+    for source in sources:
+        dfs(source, 0)
+
+    # Group nodes by their computed depth
+    depth_groups = collections.defaultdict(list)
+    for node_id, d in depth.items():
+        depth_groups[d].append(node_id)
+
+    # Assign layer indices, merging attention-only depth with following MLP-only depth
+    sorted_depths = sorted(depth_groups.keys())
+    layer_allocation = {}
+    current_layer = 0
+
+    for i, d in enumerate(sorted_depths):
+        nodes_at_d = depth_groups[d]
+        nodes_at_d_graph = [graph.nodes[n] for n in nodes_at_d]
+
+        # Check if we can merge with next depth:
+        # if current depth has only attention and next depth has only MLP
+        if i < len(sorted_depths) - 1:
+            next_d = sorted_depths[i + 1]
+            nodes_at_next_d = depth_groups[next_d]
+            nodes_at_next_d_graph = [graph.nodes[n] for n in nodes_at_next_d]
+
+            if (_all_attn_nodes(nodes_at_d_graph) and
+                    _all_mlp_nodes(nodes_at_next_d_graph)):
+                # Merge: assign both depths to the same layer
+                for n in nodes_at_d:
+                    layer_allocation[n] = current_layer
+                for n in nodes_at_next_d:
+                    layer_allocation[n] = current_layer
+                current_layer += 1
+                continue
+
+        # No merge - assign current depth to its own layer
+        for n in nodes_at_d:
+            layer_allocation[n] = current_layer
+        current_layer += 1
+
+    return layer_allocation
 
 
 def craft_graph_to_model(
