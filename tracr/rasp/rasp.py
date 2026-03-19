@@ -736,7 +736,7 @@ def is_numerical(sop: SOp) -> bool:
 
 def is_categorical(sop: SOp) -> bool:
   """Check if the SOp is categorically encoded."""
-  return get_encoding(sop) == Encoding.CATEGORICAL
+  return get_encoding(sop) == Encoding.ORDINAL
 
 
 def default_encoding(expr: RASPExpr) -> Optional[Encoding]:
