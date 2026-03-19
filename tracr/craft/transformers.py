@@ -111,34 +111,49 @@ class AttentionHead(Block):
 
 @dataclasses.dataclass
 class MultiAttentionHead(Block):
-  """Applies attention heads in parallel."""
-  sub_blocks: List[Union[AttentionHead, "MultiAttentionHead"]]
+    """Applies attention heads in parallel."""
+    sub_blocks: List[Union[AttentionHead, 'MultiAttentionHead']]
 
-  def __post_init__(self):
-    spaces = [block.residual_space for block in self.sub_blocks]
-    self.residual_space, *others = spaces
-    assert all(s == self.residual_space for s in others)
+    def __post_init__(self):
+        """Infer residual stream and typecheck subspaces."""
+        # Get residual spaces from all sub-blocks
+        spaces = [block.residual_space for block in self.sub_blocks]
+        self.residual_space = bases.join_vector_spaces(*spaces)
 
-  def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
-    # each element is seq_len x embedding
-    outs = [block.apply(x) for block in self.sub_blocks]
-    return bases.VectorInBasis.sum(outs)  # seq_len x embedding
+        # Typecheck: all sub-blocks' residual spaces should be subspaces of our residual_space
+        for block in self.sub_blocks:
+            assert block.residual_space.issubspace(self.residual_space)
 
-  @property
-  def num_heads(self) -> int:
-    return sum(sub_block.num_heads for sub_block in self.sub_blocks)
+    def apply(self, x: bases.VectorInBasis) -> bases.VectorInBasis:
+        # Apply each sub-block and sum the outputs
+        result = None
+        for block in self.sub_blocks:
+            # Project input to the sub-block's residual space
+            x_in = x.project(block.residual_space)
+            out = block.apply(x_in)
+            # Project output to our residual space
+            out = out.project(self.residual_space)
+            
+            if result is None:
+                result = out
+            else:
+                result = result + out
 
-  def heads(self) -> Iterable[AttentionHead]:
-    for sub_block in self.sub_blocks:
-      if isinstance(sub_block, AttentionHead):
-        yield sub_block
-      elif isinstance(sub_block, MultiAttentionHead):
-        yield from sub_block.heads()
-      else:
-        raise NotImplementedError()
+        return result
 
-  def as_multi(self) -> "MultiAttentionHead":
-    return self
+    @property
+    def num_heads(self) -> int:
+        """Returns the total number of attention heads."""
+        return sum(block.num_heads for block in self.sub_blocks)
+
+    def heads(self) -> Iterable[AttentionHead]:
+        """Returns an iterable of all AttentionHead objects."""
+        for block in self.sub_blocks:
+            yield from block.heads()
+
+    def as_multi(self) -> 'MultiAttentionHead':
+        """Returns self since already a MultiAttentionHead."""
+        return self
 
 
 @dataclasses.dataclass
