@@ -206,10 +206,6 @@ def map_numerical_mlp(
     sign = {0: 1, 1: -1}[i]
     return (
         sign
-        * (
-            discretising_layer.output_values[k]
-            - discretising_layer.output_values[k - 1]
-        )
         * out_vec
     )
 
