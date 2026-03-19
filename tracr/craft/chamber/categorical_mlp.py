@@ -131,8 +131,7 @@ def sequence_map_categorical_mlp(
 
   hidden_dir = []
   for dir1 in input1_space.basis:
-    for dir2 in input2_space.basis:
-      hidden_dir.append(to_hidden(dir1, dir2))
+    pass
   hidden_space = bases.VectorSpaceWithBasis(hidden_dir)
 
   def logical_and(direction):
