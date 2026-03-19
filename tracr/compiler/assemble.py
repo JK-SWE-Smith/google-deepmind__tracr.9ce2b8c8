@@ -231,16 +231,7 @@ def assemble_craft_model(
     An AssembledTransformerModel that contains the model and parameters of the
       assembled transformer.
   """
-  # TODO(b/255936413): Make embeddings only retain the tokens and indices that
-  #   are actually used.
-  # TODO(b/255936496): Think about enabling layer norm and reversing it somehow
-
-  model_config, module_names = _get_model_config_and_module_names(craft_model)
   model_config.causal = causal
-
-  residual_space = bases.join_vector_spaces(craft_model.residual_space,
-                                            tokens_space, indices_space,
-                                            output_space)
   residual_labels = [str(basis_dir) for basis_dir in residual_space.basis]
 
   # Build model with embedding and unembedding layers
@@ -265,21 +256,15 @@ def assemble_craft_model(
     return compiled_model(emb, use_dropout=False)
 
   params = forward.init(jax.random.PRNGKey(0), jnp.array([[1, 2, 3]]))
-  params = {k: dict(v) for k, v in params.items()}
 
   for key in params:
     if "transformer" in key:
       for par in params[key]:
-        params[key][par] = np.zeros_like(params[key][par])
-
-  # Assemble attention and MLP weights.
-  project = lambda space: vectorspace_fns.project(residual_space, space).matrix
+        pass
 
   for module_name, module in zip(module_names, craft_model.blocks):
     if isinstance(module, transformers.MLP):
       hidden_size = module.fst.output_space.num_dims
-      residual_to_fst_input = project(module.fst.input_space)
-      snd_output_to_residual = project(module.snd.output_space).T
       params[f"{module_name}/linear_1"]["w"][:, :hidden_size] = (
           residual_to_fst_input @ module.fst.matrix)
       params[f"{module_name}/linear_2"]["w"][:hidden_size, :] = (
@@ -292,12 +277,7 @@ def assemble_craft_model(
         residual_to_query = project(head.w_qk.left_space)
         query_mat[:, :key_size] = residual_to_query @ head.w_qk.matrix
         query.append(query_mat)
-
-        key_mat = np.zeros((residual_space.num_dims, model_config.key_size))
-        key_mat[:, :key_size] = project(head.w_qk.right_space)
         key.append(key_mat)
-
-        value_size = head.w_ov.matrix.shape[1]
         value_mat = np.zeros((residual_space.num_dims, model_config.key_size))
         residual_to_ov_input = project(head.w_ov.input_space)
         value_mat[:, :value_size] = residual_to_ov_input @ head.w_ov.matrix
@@ -313,16 +293,11 @@ def assemble_craft_model(
         key.append(np.zeros_like(key[0]))
         value.append(np.zeros_like(value[0]))
         linear.append(np.zeros_like(linear[0]))
-
-      query = einops.rearrange(query,
-                               "heads input output -> input (heads output)")
       key = einops.rearrange(key, "heads input output -> input (heads output)")
       value = einops.rearrange(value,
                                "heads input output -> input (heads output)")
       linear = einops.rearrange(linear,
                                 "heads input output -> (heads input) output")
-
-      params[f"{module_name}/query"]["w"][:, :] = query
       params[f"{module_name}/key"]["w"][:, :] = key
       params[f"{module_name}/value"]["w"][:, :] = value
       params[f"{module_name}/linear"]["w"][:, :] = linear
