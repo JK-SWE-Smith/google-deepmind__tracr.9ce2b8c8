@@ -180,15 +180,6 @@ def map_numerical_mlp(
   bases.ensure_dims(one_space, num_dims=1, name="one_space")
 
   input_space = bases.join_vector_spaces(input_space, one_space)
-  out_vec = output_space.vector_from_basis_direction(output_space.basis[0])
-
-  discretising_layer = _get_discretising_layer(
-      input_value_set=input_value_set,
-      f=f,
-      hidden_name=hidden_name,
-      one_direction=one_space.basis[0],
-      large_number=large_number,
-  )
   first_layer = vectorspace_fns.Linear.from_action(
       input_space, discretising_layer.hidden_space, discretising_layer.action
   )
@@ -202,8 +193,6 @@ def map_numerical_mlp(
     if direction.name == f"{hidden_name}start":
       return discretising_layer.output_values[0] * out_vec
     k, i = direction.value
-    # add hidden_k_0 and subtract hidden_k_1
-    sign = {0: 1, 1: -1}[i]
     return (
         sign
         * (
