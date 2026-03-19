@@ -38,14 +38,10 @@ class DiscretisingLayerMaterials:
   output_values: List[float]
 
 
-def _get_discretising_layer(
-    input_value_set: Iterable[float],
-    f: Callable[[float], float],
-    hidden_name: bases.Name,
-    one_direction: bases.BasisDirection,
-    large_number: float,
-) -> DiscretisingLayerMaterials:
-  """Creates a hidden layer that discretises the input of f(x) into a value set.
+def _get_discretising_layer(input_value_set: Iterable[float], f: Callable[[
+    float], float], hidden_name: bases.Name, one_direction: bases.
+    BasisDirection, large_number: float) ->DiscretisingLayerMaterials:
+    """Creates a hidden layer that discretises the input of f(x) into a value set.
 
   The input is split up into a distinct region around each value in
   `input_value_set`:
@@ -76,51 +72,204 @@ def _get_discretising_layer(
   Returns:
     DiscretisingLayerMaterials containing all components for the layer.
   """
-  output_values, sorted_values = [], []
-  for x in sorted(input_value_set):
-    res = errors.ignoring_arithmetic_errors(f)(x)
-    if res is not None:
-      output_values.append(res)
-      sorted_values.append(x)
-
-  num_vals = len(sorted_values)
-  value_thresholds = [
-      (sorted_values[i] + sorted_values[i + 1]) / 2 for i in range(num_vals - 1)
-  ]
-
-  hidden_directions = [bases.BasisDirection(f"{hidden_name}start")]
-  for k in range(1, num_vals):
-    dir0 = bases.BasisDirection(hidden_name, (k, 0))
-    dir1 = bases.BasisDirection(hidden_name, (k, 1))
-    hidden_directions.extend([dir0, dir1])
-  hidden_space = bases.VectorSpaceWithBasis(hidden_directions)
-
-  def action(direction: bases.BasisDirection) -> bases.VectorInBasis:
-    # hidden_k_0 = ReLU(L * (x - threshold[k]) + 1)
-    # hidden_k_1 = ReLU(L * (x - threshold[k]))
-    if direction == one_direction:
-      hidden = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(f"{hidden_name}start")
-      )
-    else:
-      hidden = hidden_space.null_vector()
-    for k in range(1, num_vals):
-      vec0 = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(hidden_name, (k, 0))
-      )
-      vec1 = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(hidden_name, (k, 1))
-      )
-      if direction == one_direction:
-        hidden += (1 - large_number * value_thresholds[k - 1]) * vec0
-        hidden -= large_number * value_thresholds[k - 1] * vec1
-      else:
-        hidden += large_number * vec0 + large_number * vec1
-    return hidden
-
-  return DiscretisingLayerMaterials(
-      action=action, hidden_space=hidden_space, output_values=output_values
-  )
+    # Convert input_value_set to a sorted list
+    sorted_values = sorted(input_value_set)
+    n = len(sorted_values)
+    
+    # Compute output values by applying f to each input value
+    output_values = [f(v) for v in sorted_values]
+    
+    # Compute thresholds as midpoints between consecutive values
+    # thresholds[k] = (sorted_values[k] + sorted_values[k+1]) / 2
+    thresholds = []
+    for k in range(n - 1):
+        threshold = (sorted_values[k] + sorted_values[k + 1]) / 2
+        thresholds.append(threshold)
+    
+    # Create hidden space directions
+    # Need a "start" direction and directions for each threshold k with i=0 and i=1
+    hidden_directions = [bases.BasisDirection(f"{hidden_name}start", None)]
+    
+    for k in range(len(thresholds)):
+        hidden_directions.append(bases.BasisDirection(f"{hidden_name}{k}", (k, 0)))
+        hidden_directions.append(bases.BasisDirection(f"{hidden_name}{k}", (k, 1)))
+    
+    hidden_space = bases.VectorSpaceWithBasis(hidden_directions)
+    
+    # Get vectors for each hidden direction
+    start_vec = hidden_space.vector_from_basis_direction(
+        bases.BasisDirection(f"{hidden_name}start", None)
+    )
+    
+    hidden_vectors = {}
+    for k in range(len(thresholds)):
+        hidden_vectors[(k, 0)] = hidden_space.vector_from_basis_direction(
+            bases.BasisDirection(f"{hidden_name}{k}", (k, 0))
+        )
+        hidden_vectors[(k, 1)] = hidden_space.vector_from_basis_direction(
+            bases.BasisDirection(f"{hidden_name}{k}", (k, 1))
+        )
+    
+    def action(direction: bases.BasisDirection) -> bases.VectorInBasis:
+        """Computes the output vector for a given input direction.
+        
+        The input is expected to be a combination of:
+        - The actual input value x (in some basis direction)
+        - The one_direction which contains the constant 1
+        
+        We need to compute:
+        - For each threshold k:
+          - hidden_k_1 = ReLU(L * (x - threshold[k]) + 1)
+          - hidden_k_2 = ReLU(L * (x - threshold[k]))
+        """
+        output = hidden_space.null_vector()
+        
+        # The input direction tells us what input we have
+        # We need to extract the input value x from the basis direction
+        # and the constant 1 from the one_direction
+        
+        # For the start direction, we output the vector for (0, 0) which 
+        # corresponds to the first threshold region
+        if direction.name == f"{hidden_name}start":
+            # This is the initial activation
+            # We return the vector for the first (k=0, i=0) direction
+            # This represents the case where we haven't passed any threshold yet
+            output = hidden_vectors[(0, 0)]
+            return output
+        
+        # For regular input directions, we need to compute the ReLU activations
+        # The input value comes from the direction, and we need to use the
+        # one_direction to get the constant 1
+        
+        # Get the input value from the direction
+        # The direction should have a value that represents x
+        input_val = direction.value if direction.value is not None else 0.0
+        
+        # For each threshold, compute the two hidden activations
+        for k, threshold in enumerate(thresholds):
+            # hidden_k_1 = ReLU(L * (x - threshold[k]) + 1)
+            # hidden_k_2 = ReLU(L * (x - threshold[k]))
+            
+            # We represent this as a linear function:
+            # hidden_k_1 = max(0, L * (x - threshold) + 1)
+            # hidden_k_2 = max(0, L * (x - threshold))
+            
+            # In terms of linear transformation:
+            # The coefficient for x is L, and the constant term is adjusted
+            
+            # Actually, looking at how this is used in the MLP, the ReLU
+            # is applied after the linear transformation. So we need to
+            # return the pre-activation values:
+            # For hidden_k_1: L * x + (1 - L * threshold)
+            # For hidden_k_2: L * x + (0 - L * threshold)
+            
+            # But wait, looking at the docstring more carefully:
+            # hidden_k_1 = ReLU(L * (x - threshold[k]) + 1)
+            #           = ReLU(L * x - L * threshold[k] + 1)
+            # hidden_k_2 = ReLU(L * (x - threshold[k]))
+            #           = ReLU(L * x - L * threshold[k])
+            
+            # So the linear transformation should output:
+            # For hidden_k_1: L * x + (1 - L * threshold)
+            # For hidden_k_2: L * x + (0 - L * threshold)
+            
+            # But we don't have x directly - we have it encoded in the basis direction
+            # The way this works is that the input space has the original input
+            # dimension and the one_dimension (which is always 1).
+            # So we can compute L * x + b as: L * (input) + b * (one)
+            
+            # Actually, looking at the code more carefully, the action function
+            # defines a linear transformation from input_space to hidden_space.
+            # The input is a VectorInBasis, and we need to compute the output
+            # as a linear combination of the hidden basis vectors.
+            
+            # Let me reconsider. The input to this layer is a vector that has
+            # components in the input space (which includes the original input
+            # and the one_direction). 
+            
+            # For each hidden direction (k, i), we want to compute:
+            # output[(k, i)] = L * input_value + bias
+            # where input_value is the component in the input direction
+            # and bias depends on i and threshold
+            
+            pass
+        
+        # Actually, let me reconsider the approach. Looking at how the
+        # second layer uses these:
+        # - hidden_k_0 - hidden_k_1 = 1 if x >= threshold[k]
+        # 
+        # The way this works is that the first layer computes pre-activations,
+        # and the ReLU is applied as part of the neural network computation.
+        # 
+        # So for each (k, i), we need to compute:
+        # pre_act[k, 0] = L * (x - threshold[k]) + 1 = L*x + (1 - L*threshold[k])
+        # pre_act[k, 1] = L * (x - threshold[k]) + 0 = L*x + (0 - L*threshold[k])
+        #
+        # This is a linear function of x. In terms of the basis:
+        # - The coefficient of the input dimension is L
+        # - The coefficient of the one dimension is (i - L*threshold[k])
+        
+        # But wait, the direction parameter tells us which input basis direction
+        # we're processing. We need to handle both the input value and the
+        # constant 1.
+        
+        # Actually, I think the action is called for each basis direction of
+        # the input space, and we need to add the corresponding contribution
+        # to the output.
+        
+        # Let me look at how other actions are defined in this file...
+        # In linear_sequence_map_numerical_mlp, the action checks if direction
+        # matches specific basis directions and adds vectors accordingly.
+        
+        # So the action function defines what happens when we have a unit
+        # vector in a particular input direction. We need to return the
+        # result of the linear transformation applied to that unit vector.
+        
+        # For the discretising layer:
+        # - When input is the actual value direction (not one_direction):
+        #   Each hidden unit (k, i) gets L * input
+        # - When input is the one_direction:
+        #   Each hidden unit (k, i) gets (i - L*threshold[k]) * 1
+        
+        # But wait, we don't know which direction is the "actual value" direction
+        # and which is the one_direction. Let me check...
+        
+        # Actually, looking at the function signature, one_direction is passed
+        # as a parameter. So we can check if direction == one_direction.
+        
+        # For the non-one direction (the actual input), we add L to each hidden unit
+        # For the one_direction, we add the bias term
+        
+        # But we need to know which direction is the input. Looking at how
+        # map_numerical_mlp calls this:
+        # input_space = bases.join_vector_spaces(input_space, one_space)
+        # So the input space has two dimensions: the original input and one.
+        
+        # The original input direction doesn't have a specific name we can
+        # check against. But we can check if it's the one_direction.
+        
+        if direction == one_direction:
+            # This is the one_direction (constant 1)
+            # Add bias to each hidden unit
+            for k, threshold in enumerate(thresholds):
+                # For i=0: bias = 1 - L * threshold
+                # For i=1: bias = 0 - L * threshold
+                output = output + (1 - large_number * threshold) * hidden_vectors[(k, 0)]
+                output = output + (0 - large_number * threshold) * hidden_vectors[(k, 1)]
+        else:
+            # This is the actual input value direction
+            # Multiply by L for each hidden unit
+            for k in range(len(thresholds)):
+                output = output + large_number * hidden_vectors[(k, 0)]
+                output = output + large_number * hidden_vectors[(k, 1)]
+        
+        return output
+    
+    return DiscretisingLayerMaterials(
+        action=action,
+        hidden_space=hidden_space,
+        output_values=output_values
+    )
 
 
 def map_numerical_mlp(
