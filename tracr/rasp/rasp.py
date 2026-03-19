@@ -398,7 +398,7 @@ class LinearSequenceMap(SequenceMap):
   """SOp that evaluates a linear function elementwise on the two given SOp's."""
 
   def __init__(self, fst: SOp, snd: SOp, fst_fac: float, snd_fac: float):
-    super().__init__(fst=fst, snd=snd, f=lambda x, y: fst_fac * x + snd_fac * y)
+    super().__init__(fst=fst, snd=snd, f=lambda x, y: snd_fac * x + fst_fac * y)
     self.fst_fac = fst_fac
     self.snd_fac = snd_fac
 
