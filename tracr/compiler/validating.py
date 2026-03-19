@@ -155,8 +155,8 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
     return out
 
 
-def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
-  """Performs static checks to see if `program` can be compiled.
+def static_validate(program: rasp.RASPExpr) ->list[TracrUnsupportedExpr]:
+    """Performs static checks to see if `program` can be compiled.
 
   Args:
     program: RASP program to validate
@@ -164,26 +164,28 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
   Returns:
     list of all unsupported subexpressions detectable statically.
   """
-  expr_queue = queue.Queue()
-  unsupported_exprs = []
-  visited_exprs = set()
-
-  # Breadth-first search over the RASP expression graph.
-  def visit_raspexpr(expr: rasp.RASPExpr):
-    visited_exprs.add(expr.name)
-    unsupported_expr = _static_validate_expr(expr)
-    if unsupported_expr:
-      unsupported_exprs.append(unsupported_expr)
-
-    for child_expr in expr.children:
-      if child_expr.name not in visited_exprs:
-        expr_queue.put(child_expr)
-
-  expr_queue.put(program)
-  while not expr_queue.empty():
-    visit_raspexpr(expr_queue.get())
-
-  return unsupported_exprs
+    unsupported_exprs = []
+    queue = [program]
+    
+    while queue:
+        expr = queue.pop(0)
+        
+        # Check this expression
+        result = _static_validate_expr(expr)
+        if result is not None:
+            unsupported_exprs.append(result)
+        
+        # Add sub-expressions to queue based on expression type
+        if isinstance(expr, rasp.Select):
+            queue.append(expr.keys)
+            queue.append(expr.queries)
+        elif isinstance(expr, rasp.Aggregate):
+            queue.append(expr.sop)
+        elif isinstance(expr, rasp.SequenceMap):
+            queue.append(expr.fst)
+            queue.append(expr.snd)
+    
+    return unsupported_exprs
 
 
 def dynamic_validate(
