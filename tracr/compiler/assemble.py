@@ -171,9 +171,6 @@ def _make_embedding_modules(
       embeddings and unembeddings.
   """
   tokens_to_res = vectorspace_fns.project(tokens_space, residual_space)
-
-  # If we use the 'one' direction, make sure all inputs have a 1 here
-  one_dir = bases.BasisDirection("one")
   if one_dir in residual_space:
     one_to_res = vectorspace_fns.Linear.from_action(
         tokens_space, residual_space,
@@ -183,8 +180,6 @@ def _make_embedding_modules(
 
   # Token embeddings.
   res_to_out = vectorspace_fns.project(residual_space, output_space)
-  token_embed = hk.Embed(  # pytype: disable=wrong-arg-types  # jax-ndarray
-      embedding_matrix=tokens_to_res.matrix, name="token_embed")
 
   # Positional embeddings.
   index_to_res = vectorspace_fns.project(indices_space, residual_space)
@@ -195,7 +190,6 @@ def _make_embedding_modules(
   pos_embed = hk.Embed(embedding_matrix=pos_matrix, name="pos_embed")
 
   def unembed(x, use_unembed_argmax):
-    out = x @ res_to_out.matrix
     if use_unembed_argmax:
       return jnp.argmax(out, axis=-1)
     elif out.shape[-1] == 1:
