@@ -20,16 +20,11 @@ from typing import Any, Callable
 
 
 def ignoring_arithmetic_errors(fun: Callable[..., Any]) -> Callable[..., Any]:
-  """Makes fun return None instead of raising ArithmeticError."""
-
-  @functools.wraps(fun)
-  def fun_wrapped(*args):
-    try:
-      return fun(*args)
-    except ArithmeticError:
-      logging.warning(
-          "Encountered arithmetic error in function: for value %s. "
-          "Assuming this input will never occur.", str(args))
-      return None
-
-  return fun_wrapped
+    """Makes fun return None instead of raising ArithmeticError."""
+    @functools.wraps(fun)
+    def wrapper(*args, **kwargs):
+        try:
+            return fun(*args, **kwargs)
+        except ArithmeticError:
+            return None
+    return wrapper
