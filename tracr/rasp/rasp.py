@@ -625,12 +625,9 @@ def selector_or(
   return SelectorOr(fst, snd)
 
 
-def _attempt_simplify(
-    fst: Select,
-    snd: Select,
-    combine: Callable[[bool, bool], bool],
-) -> Optional[Select]:
-  """Simplifies two Selects if possible.
+def _attempt_simplify(fst: Select, snd: Select, combine: Callable[[bool,
+    bool], bool]) -> Optional[Select]:
+    """Simplifies two Selects if possible.
 
   If two Selects in a compound Selector have matching keys and queries, they can
   be simplified into one Select with a compound predicate:
@@ -654,36 +651,75 @@ def _attempt_simplify(
   Returns:
     A combined Select, if possible.
   """
-  fst_predicate = fst.predicate
-  snd_predicate = snd.predicate
-  common_keys = None
-  common_queries = None
+    # Check if keys are compatible
+    keys_compatible = False
+    new_keys = None
+    new_fst_predicate = fst.predicate
+    new_snd_predicate = snd.predicate
 
-  if isinstance(fst.keys, Full):
-    common_keys = snd.keys
-    # We pass the predicate in as a default arg to avoid unintended recursion.
-    fst_predicate = lambda key, query, p=fst_predicate: p(fst.keys.fill, query)
-  if isinstance(snd.keys, Full):
-    common_keys = fst.keys
-    snd_predicate = lambda key, query, p=snd_predicate: p(snd.keys.fill, query)
-  if isinstance(fst.queries, Full):
-    common_queries = snd.queries
-    fst_predicate = lambda key, query, p=fst_predicate: p(key, fst.queries.fill)
-  if isinstance(snd.queries, Full):
-    common_queries = fst.queries
-    snd_predicate = lambda key, query, p=snd_predicate: p(key, snd.queries.fill)
-  if fst.keys is snd.keys:
-    common_keys = fst.keys
-  if fst.queries is snd.queries:
-    common_queries = fst.queries
+    if fst.keys is snd.keys:
+      # Keys are exactly the same
+      keys_compatible = True
+      new_keys = fst.keys
+    elif isinstance(fst.keys, Full) and isinstance(snd.keys, Full):
+      # Both are Full - check if they have the same fill value
+      if fst.keys.fill == snd.keys.fill:
+        keys_compatible = True
+        new_keys = fst.keys
+    elif isinstance(fst.keys, Full):
+      # fst.keys is Full, bake in fill value
+      keys_compatible = True
+      new_keys = snd.keys
+      fill = fst.keys.fill
+      original_predicate = fst.predicate
+      new_fst_predicate = lambda k, q: original_predicate(fill, q)
+    elif isinstance(snd.keys, Full):
+      # snd.keys is Full, bake in fill value
+      keys_compatible = True
+      new_keys = fst.keys
+      fill = snd.keys.fill
+      original_predicate = snd.predicate
+      new_snd_predicate = lambda k, q: original_predicate(fill, q)
 
-  if not common_keys or not common_queries:
-    return None
+    if not keys_compatible:
+      return None
 
-  def predicate(key, query):
-    return combine(fst_predicate(key, query), snd_predicate(key, query))
+    # Check if queries are compatible
+    queries_compatible = False
+    new_queries = None
 
-  return Select(common_keys, common_queries, predicate=predicate)
+    if fst.queries is snd.queries:
+      # Queries are exactly the same
+      queries_compatible = True
+      new_queries = fst.queries
+    elif isinstance(fst.queries, Full) and isinstance(snd.queries, Full):
+      # Both are Full - check if they have the same fill value
+      if fst.queries.fill == snd.queries.fill:
+        queries_compatible = True
+        new_queries = fst.queries
+    elif isinstance(fst.queries, Full):
+      # fst.queries is Full, bake in fill value
+      queries_compatible = True
+      new_queries = snd.queries
+      fill = fst.queries.fill
+      original_predicate = new_fst_predicate
+      new_fst_predicate = lambda k, q: original_predicate(k, fill)
+    elif isinstance(snd.queries, Full):
+      # snd.queries is Full, bake in fill value
+      queries_compatible = True
+      new_queries = fst.queries
+      fill = snd.queries.fill
+      original_predicate = new_snd_predicate
+      new_snd_predicate = lambda k, q: original_predicate(k, fill)
+
+    if not queries_compatible:
+      return None
+
+    # Create the combined predicate
+    def combined_predicate(k, q):
+      return combine(new_fst_predicate(k, q), new_snd_predicate(k, q))
+
+    return Select(new_keys, new_queries, predicate=combined_predicate)
 
 
 class Aggregate(SOp, Generic[VT]):
