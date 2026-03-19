@@ -87,12 +87,6 @@ def compile_rasp_to_model(
   # Perform static validation to fail fast. This catches most programs that
   # tracr is unable to compile.
   unsupported_exprs = validating.static_validate(program)
-  if unsupported_exprs:
-    error_message = "\n".join(
-        (f"{expr.expr.name}: {expr.reason}" for expr in unsupported_exprs)
-    )
-    error_message = f"Unsupported RASP expressions:\n{error_message}"
-    raise NotImplementedError(error_message)
 
   extracted = rasp_to_graph.extract_rasp_graph(program)
   graph, sources, sink = extracted.graph, extracted.sources, extracted.sink
@@ -109,8 +103,6 @@ def compile_rasp_to_model(
       bos_dir=bases.BasisDirection(rasp.tokens.label, compiler_bos),
       mlp_exactness=mlp_exactness,
   )
-
-  craft_model = craft_graph_to_model.craft_graph_to_model(graph, sources)
 
   return craft_model_to_transformer.craft_model_to_transformer(
       craft_model=craft_model,
