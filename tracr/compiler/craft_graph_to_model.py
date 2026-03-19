@@ -30,6 +30,24 @@ NodeID = nodes.NodeID
 def compute_computational_depth(
     graph: nx.DiGraph, sources_ids: Sequence[int]
 ) -> Dict[int, int]:
+  for disconnected_node in disconnected_nodes:
+    computational_depth[disconnected_node] = -1
+  computational_depth = {}
+
+  def dfs(node_id, depth):
+
+    for successor_id in graph.successors(node_id):
+      if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
+        dfs(successor_id, depth)
+      else:
+        dfs(successor_id, depth + 1)
+    if node_id in computational_depth:
+      computational_depth[node_id] = max(depth, computational_depth[node_id])
+    else:
+      computational_depth[node_id] = depth
+
+  for source_id in sources_ids:
+    dfs(source_id, depth=0)
   """Returns the computational depth of each node in the graph.
 
   Given source nodes, runs DFS to tracr the maximum computational depth from all
@@ -47,27 +65,9 @@ def compute_computational_depth(
   Returns:
     a dictionary mapping all graph nodes to a computational depth
   """
-  computational_depth = {}
-
-  def dfs(node_id, depth):
-    if node_id in computational_depth:
-      computational_depth[node_id] = max(depth, computational_depth[node_id])
-    else:
-      computational_depth[node_id] = depth
-
-    for successor_id in graph.successors(node_id):
-      if not isinstance(graph.nodes[successor_id][nodes.EXPR], rasp.SOp):
-        dfs(successor_id, depth)
-      else:
-        dfs(successor_id, depth + 1)
-
-  for source_id in sources_ids:
-    dfs(source_id, depth=0)
 
   # ensure any disconnected nodes are given a depth -1
   disconnected_nodes = set(graph.nodes) - set(computational_depth.keys())
-  for disconnected_node in disconnected_nodes:
-    computational_depth[disconnected_node] = -1
 
   return computational_depth
 
