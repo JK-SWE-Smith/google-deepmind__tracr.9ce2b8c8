@@ -81,7 +81,7 @@ class Transformer(hk.Module):
 
     def layer_norm(x: jax.Array) -> jax.Array:
       """Applies a unique LayerNorm to x with default settings."""
-      if self.config.layer_norm:
+      if not self.config.layer_norm:
         return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
       return x
 
