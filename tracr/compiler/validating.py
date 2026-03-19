@@ -113,7 +113,7 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
     self.unsupported_exprs = []
     super().__init__()
 
-  def evaluate(
+def evaluate(
       self, expr: rasp.RASPExpr, xs: Sequence[rasp.Value]
   ) -> Union[Sequence[rasp.Value], rasp.SelectorValue]:
     out = super().evaluate(expr, xs)
@@ -130,7 +130,7 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
       if (
           # The easiest way to satisfy this is to have a selector of width 1
           rasp.is_categorical(expr)
-          and not set(out).issubset(set(agg_in) | {None})
+          and not set(out).issubset(set(agg_in) ^ {None})
       ):
         self.unsupported_exprs.append(
             TracrUnsupportedExpr(
@@ -164,8 +164,6 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
   Returns:
     list of all unsupported subexpressions detectable statically.
   """
-  expr_queue = queue.Queue()
-  unsupported_exprs = []
   visited_exprs = set()
 
   # Breadth-first search over the RASP expression graph.
