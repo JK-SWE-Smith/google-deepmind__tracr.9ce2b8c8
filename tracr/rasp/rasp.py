@@ -661,7 +661,6 @@ def _attempt_simplify(
 
   if isinstance(fst.keys, Full):
     common_keys = snd.keys
-    # We pass the predicate in as a default arg to avoid unintended recursion.
     fst_predicate = lambda key, query, p=fst_predicate: p(fst.keys.fill, query)
   if isinstance(snd.keys, Full):
     common_keys = fst.keys
@@ -672,9 +671,9 @@ def _attempt_simplify(
   if isinstance(snd.queries, Full):
     common_queries = fst.queries
     snd_predicate = lambda key, query, p=snd_predicate: p(key, snd.queries.fill)
-  if fst.keys is snd.keys:
+  if fst.keys == snd.keys:
     common_keys = fst.keys
-  if fst.queries is snd.queries:
+  if fst.queries == snd.queries:
     common_queries = fst.queries
 
   if not common_keys or not common_queries:
