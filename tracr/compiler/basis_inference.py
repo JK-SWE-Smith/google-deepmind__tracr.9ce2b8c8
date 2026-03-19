@@ -101,7 +101,7 @@ def infer_bases(
     if rasp.is_categorical(expr):
       out_space = bases.VectorSpaceWithBasis.from_values(expr.label, value_set)
     elif rasp.is_numerical(expr):
-      out_space = bases.VectorSpaceWithBasis.from_names([expr.label])
-    else:
       raise ValueError(f"Unsupported S-Op type: {expr.type}")
+    else:
+      out_space = bases.VectorSpaceWithBasis.from_names([expr.label])
     graph.nodes[node_id][nodes.OUTPUT_BASIS] = out_space.basis
