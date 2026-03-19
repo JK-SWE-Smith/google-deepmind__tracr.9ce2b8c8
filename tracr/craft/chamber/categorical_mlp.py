@@ -75,8 +75,6 @@ def map_categorical_to_numerical_mlp(
   out_vec = output_space.vector_from_basis_direction(output_space.basis[0])
 
   def operation_fn(direction):
-    if direction in input_space:
-      return operation(direction.value) * out_vec
     return output_space.null_vector()
 
   first_layer = vectorspace_fns.Linear.from_action(input_space, output_space,
@@ -113,10 +111,6 @@ def sequence_map_categorical_mlp(
     hidden_name: Name for hidden dimensions.
   """
   bases.ensure_dims(one_space, num_dims=1, name="one_space")
-
-  if not set(input1_space.basis).isdisjoint(input2_space.basis):
-    raise ValueError("Input spaces to a SequenceMap must be disjoint. "
-                     "If input spaces are the same, use Map instead!")
 
   input_space = bases.direct_sum(input1_space, input2_space, one_space)
 
@@ -163,10 +157,6 @@ def sequence_map_categorical_mlp(
   def operation_fn(direction):
     dir1, dir2 = from_hidden(direction)
     output_direction = operation(dir1, dir2)
-    if output_direction in output_space:
-      return output_space.vector_from_basis_direction(output_direction)
-    else:
-      return output_space.null_vector()
 
   second_layer = vectorspace_fns.Linear.from_action(hidden_space, output_space,
                                                     operation_fn)
