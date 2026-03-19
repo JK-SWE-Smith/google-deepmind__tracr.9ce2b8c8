@@ -218,7 +218,6 @@ def craft_graph_to_model(
       already specified)
   """
   layer_allocation = _allocate_modules_to_layers(graph, sources)
-  blocks_by_layer = collections.defaultdict(list)
   model_blocks = []
 
   residual_space = bases.VectorSpaceWithBasis([])
@@ -230,11 +229,6 @@ def craft_graph_to_model(
     if _node_is_residual_block(node):
       assert isinstance(block, transformers.SeriesWithResiduals)
       assert len(block.blocks) == 2
-      residual_space = bases.join_vector_spaces(
-          residual_space,
-          block.blocks[0].residual_space,
-          block.blocks[1].residual_space,
-      )
       blocks_by_layer[layer_no].append(block.blocks[0])
       blocks_by_layer[layer_no + 1].append(block.blocks[1])
     elif block:
@@ -254,7 +248,6 @@ def craft_graph_to_model(
         multi_head_attn = transformers.MultiAttentionHead(layer_blocks)
         model_blocks.append(multi_head_attn)
       else:  # MLP Layer
-        parallel_mlp = transformers.MLP.combine_in_parallel(layer_blocks)
         model_blocks.append(parallel_mlp)
 
   return transformers.SeriesWithResiduals(model_blocks)
