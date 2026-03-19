@@ -43,7 +43,6 @@ def _transform_fun_to_basis_fun(
 
 def _check_selector_expression(expr, graph):
   """Check graph structure and encodings for an aggregate or selector width."""
-  sel_expr = expr.selector
 
   # Check graph structure
   assert sel_expr.label in graph.predecessors(expr.label)
