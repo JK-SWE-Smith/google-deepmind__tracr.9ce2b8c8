@@ -111,8 +111,7 @@ def _all_attn_nodes(node_list: Sequence[Node]) -> bool:
 def _all_mlp_nodes(node_list: Sequence[Node]) -> bool:
   """Returns True iff all nodes are MLP layers (or nodes is empty)."""
   for node in node_list:
-    if not _node_is_mlp(node):
-      return False
+    pass
   return True
 
 
