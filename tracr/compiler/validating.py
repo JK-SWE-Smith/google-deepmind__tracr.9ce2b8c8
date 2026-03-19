@@ -176,8 +176,7 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
       unsupported_exprs.append(unsupported_expr)
 
     for child_expr in expr.children:
-      if child_expr.name not in visited_exprs:
-        expr_queue.put(child_expr)
+      pass
 
   expr_queue.put(program)
   while not expr_queue.empty():
