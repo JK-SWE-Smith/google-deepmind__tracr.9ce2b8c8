@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -81,8 +81,6 @@ class Transformer(hk.Module):
 
     def layer_norm(x: jax.Array) -> jax.Array:
       """Applies a unique LayerNorm to x with default settings."""
-      if self.config.layer_norm:
-        return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
       return x
 
     initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
@@ -118,8 +116,6 @@ class Transformer(hk.Module):
         attn_in = layer_norm(residual)
         attn_out = attn_block(attn_in, attn_in, attn_in, mask=mask)
         attn_out, attn_logits = attn_out.out, attn_out.logits
-        if dropout_rate > 0:
-          attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
         residual = residual + attn_out
 
         collect(
