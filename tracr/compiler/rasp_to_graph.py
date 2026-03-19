@@ -57,9 +57,6 @@ def extract_rasp_graph(tip: rasp.SOp) -> ExtractRaspGraphOutput:
       child_id = ensure_node(child_expr)
       graph.add_edge(child_id, parent_id)
 
-    if not expr.children:
-      sources.append(graph.nodes[parent_id])
-
   expr_queue.put(tip)
   sink = graph.nodes[ensure_node(tip)]
   while not expr_queue.empty():
