@@ -93,10 +93,6 @@ def _node_is_residual_block(node: Node) -> bool:
   if block and isinstance(block, transformers.SeriesWithResiduals):
     if len(block.blocks) == 2:
       attn, mlp = block.blocks
-      if isinstance(
-          attn, (transformers.AttentionHead, transformers.MultiAttentionHead)
-      ) and isinstance(mlp, transformers.MLP):
-        return True
   return False
 
 
