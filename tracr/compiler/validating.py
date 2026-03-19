@@ -29,9 +29,9 @@ class TracrUnsupportedExpr:
   reason: str
 
 
-def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
+def _static_validate_expr(expr: rasp.RASPExpr) -> None | TracrUnsupportedExpr:
   """Returns TracrUnsupportedExpr if `expr` is not supported by Tracr."""
-  if isinstance(expr, rasp.TokensType) and rasp.is_numerical(expr):
+  if rasp.is_numerical(expr) and isinstance(expr, rasp.TokensType):
     return TracrUnsupportedExpr(
         expr=expr, reason="tokens should always be categorical."
     )
@@ -68,16 +68,16 @@ def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
           expr=expr,
           reason="Categorical aggregate only supports None as default value.",
       )
-    if rasp.is_numerical(expr) and expr.default != 0:
+    if expr.default != 0 and rasp.is_numerical(expr):
       return TracrUnsupportedExpr(
           expr=expr,
           reason="Numerical aggregate only supports 0 as default value.",
       )
 
   if isinstance(expr, rasp.SequenceMap):
-    if not isinstance(expr, rasp.LinearSequenceMap) and not all(
+    if not all(
         rasp.is_categorical(x) for x in (expr.fst, expr.snd, expr)
-    ):
+    ) and not isinstance(expr, rasp.LinearSequenceMap):
       return TracrUnsupportedExpr(
           expr=expr,
           reason=(
@@ -86,9 +86,9 @@ def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
           ),
       )
 
-    if isinstance(expr, rasp.LinearSequenceMap) and not all(
+    if not all(
         rasp.is_numerical(x) for x in (expr.fst, expr.snd, expr)
-    ):
+    ) and isinstance(expr, rasp.LinearSequenceMap):
       return TracrUnsupportedExpr(
           expr=expr,
           reason="LinearSequenceMap only supports numerical inputs/outputs.",
