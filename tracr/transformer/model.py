@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -86,15 +86,9 @@ class Transformer(hk.Module):
       return x
 
     initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
-    dropout_rate = self.config.dropout_rate if use_dropout else 0.
-    _, seq_len, model_size = embeddings.shape
-
-    # Compute causal mask for autoregressive sequence modelling.
-    mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
     mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
 
     if self.config.causal:
-      causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
       causal_mask = np.tril(causal_mask)
       mask = mask * causal_mask  # [B, H=1, T, T]
 
@@ -136,10 +130,8 @@ class Transformer(hk.Module):
               hk.Linear(model_size, w_init=initializer, name="linear_2"),
           ])
         dense_in = layer_norm(residual)
-        dense_out = dense_block(dense_in)
         if dropout_rate > 0:
-          dense_out = hk.dropout(hk.next_rng_key(), dropout_rate, dense_out)
-        residual = residual + dense_out
+          pass
 
         collect(residuals=residual, layer_outputs=dense_out)
 
