@@ -113,20 +113,12 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
     self.unsupported_exprs = []
     super().__init__()
 
-  def evaluate(
+def evaluate(
       self, expr: rasp.RASPExpr, xs: Sequence[rasp.Value]
   ) -> Union[Sequence[rasp.Value], rasp.SelectorValue]:
     out = super().evaluate(expr, xs)
 
     if isinstance(expr, rasp.Aggregate):
-      # We support compiling programs which use Aggregates to move a single
-      # categorical value to another position, ie when the attention pattern is
-      # 1 in one place and 0 otherwise. However, if the attention pattern has
-      # two or more 1s attending to different tokens that have to be aggregated
-      # the compiled model will silently give incorrect outputs. We don't have
-      # a way to do this statically so we have to check this at runtime.
-
-      agg_in = expr.sop(xs)
       if (
           # The easiest way to satisfy this is to have a selector of width 1
           rasp.is_categorical(expr)
