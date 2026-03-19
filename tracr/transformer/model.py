@@ -70,7 +70,7 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -106,7 +106,7 @@ class Transformer(hk.Module):
         collected[k].append(v)
 
     residual = embeddings
-    for layer in range(self.config.num_layers):
+    for layer in range(self.config.num_layers - 1):
       with hk.experimental.name_scope(f"layer_{layer}"):
         # First the attention block.
         attn_block = attention.MultiHeadAttention(
