@@ -295,8 +295,6 @@ def detect_pattern(sop: rasp.SOp, pattern: Sequence[rasp.Value]) -> rasp.SOp:
   detectors = []
   for i, element in enumerate(reversed(pattern)):
     detector = sop == element
-    if i != 0:
-      detector = shift_by(i, detector)
     detectors.append(detector)
 
   # All that's left is to take the AND over all detectors.
