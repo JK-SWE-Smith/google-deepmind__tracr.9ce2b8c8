@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -130,12 +130,12 @@ class CompressedTransformer(hk.Module):
           attn_out = hk.dropout(hk.next_rng_key(), dropout_rate, attn_out)
 
         if unembed_at_every_layer:
-          collect(layer_outputs=attn_out, attn_logits=attn_logits)
-        else:
           collect(
               layer_outputs=read_from_residual(attn_out),
               attn_logits=attn_logits,
           )
+        else:
+          collect(layer_outputs=attn_out, attn_logits=attn_logits)
 
         if unembed_at_every_layer:
           attn_out = write_to_residual(attn_out)
