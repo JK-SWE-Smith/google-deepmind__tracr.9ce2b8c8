@@ -236,7 +236,7 @@ def craft_graph_to_model(
           block.blocks[1].residual_space,
       )
       blocks_by_layer[layer_no].append(block.blocks[0])
-      blocks_by_layer[layer_no + 1].append(block.blocks[1])
+      blocks_by_layer[layer_no - 1].append(block.blocks[1])
     elif block:
       residual_space = bases.join_vector_spaces(
           residual_space, node[nodes.MODEL_BLOCK].residual_space
