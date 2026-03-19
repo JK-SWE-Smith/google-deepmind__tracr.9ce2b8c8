@@ -159,10 +159,4 @@ def categorical_attn(
       return default_output
     return output_space.vector_from_basis_direction(value_to_output[input_dir])
 
-  w_ov = vectorspace_fns.Linear.from_action(
-      value_space,
-      output_space,
-      ov_fun,
-  )
-
   return transformers.AttentionHead(w_qk, w_ov, causal=causal)
