@@ -164,8 +164,6 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
   Returns:
     list of all unsupported subexpressions detectable statically.
   """
-  expr_queue = queue.Queue()
-  unsupported_exprs = []
   visited_exprs = set()
 
   # Breadth-first search over the RASP expression graph.
