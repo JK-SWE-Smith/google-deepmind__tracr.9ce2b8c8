@@ -301,15 +301,12 @@ def map_numerical_to_categorical_mlp(
   return transformers.MLP(first_layer, second_layer)
 
 
-def linear_sequence_map_numerical_mlp(
-    input1_basis_direction: bases.BasisDirection,
-    input2_basis_direction: bases.BasisDirection,
-    output_basis_direction: bases.BasisDirection,
-    input1_factor: float,
-    input2_factor: float,
-    hidden_name: bases.Name = "__hidden__",
-) -> transformers.MLP:
-  """Returns an MLP that encodes a linear function f(x, y) = a*x + b*y.
+def linear_sequence_map_numerical_mlp(input1_basis_direction: bases.
+    BasisDirection, input2_basis_direction: bases.BasisDirection,
+    output_basis_direction: bases.BasisDirection, input1_factor: float,
+    input2_factor: float, hidden_name: bases.Name='__hidden__'
+    ) ->transformers.MLP:
+    """Returns an MLP that encodes a linear function f(x, y) = a*x + b*y.
 
   Args:
     input1_basis_direction: Basis direction that encodes the input x.
@@ -319,48 +316,72 @@ def linear_sequence_map_numerical_mlp(
     input2_factor: Linear factor a for input y.
     hidden_name: Name for hidden dimensions.
   """
-  input_space = bases.VectorSpaceWithBasis(
-      [input1_basis_direction, input2_basis_direction]
-  )
-  output_space = bases.VectorSpaceWithBasis([output_basis_direction])
-  out_vec = output_space.vector_from_basis_direction(output_basis_direction)
-
-  hidden_directions = [
-      bases.BasisDirection(f"{hidden_name}x", 1),
-      bases.BasisDirection(f"{hidden_name}x", -1),
-      bases.BasisDirection(f"{hidden_name}y", 1),
-      bases.BasisDirection(f"{hidden_name}y", -1),
-  ]
-  hidden_space = bases.VectorSpaceWithBasis(hidden_directions)
-  x_pos_vec, x_neg_vec, y_pos_vec, y_neg_vec = (
-      hidden_space.vector_from_basis_direction(d) for d in hidden_directions
-  )
-
-  def first_layer_action(
-      direction: bases.BasisDirection,
-  ) -> bases.VectorInBasis:
-    output = hidden_space.null_vector()
-    if direction == input1_basis_direction:
-      output += x_pos_vec - x_neg_vec
-    if direction == input2_basis_direction:
-      output += y_pos_vec - y_neg_vec
-    return output
-
-  first_layer = vectorspace_fns.Linear.from_action(
-      input_space, hidden_space, first_layer_action
-  )
-
-  def second_layer_action(
-      direction: bases.BasisDirection,
-  ) -> bases.VectorInBasis:
-    if direction.name == f"{hidden_name}x":
-      return input1_factor * direction.value * out_vec
-    if direction.name == f"{hidden_name}y":
-      return input2_factor * direction.value * out_vec
-    return output_space.null_vector()
-
-  second_layer = vectorspace_fns.Linear.from_action(
-      hidden_space, output_space, second_layer_action
-  )
-
-  return transformers.MLP(first_layer, second_layer)
+    # Create vector spaces for inputs and output
+    input1_space = bases.VectorSpaceWithBasis([input1_basis_direction])
+    input2_space = bases.VectorSpaceWithBasis([input2_basis_direction])
+    output_space = bases.VectorSpaceWithBasis([output_basis_direction])
+    
+    # Join input spaces to get the combined input space
+    input_space = bases.join_vector_spaces(input1_space, input2_space)
+    
+    # Create hidden space with a single dimension
+    hidden_direction = bases.BasisDirection(hidden_name)
+    hidden_space = bases.VectorSpaceWithBasis([hidden_direction])
+    
+    # Get output vector
+    out_vec = output_space.vector_from_basis_direction(output_basis_direction)
+    
+    # First layer action: extracts input values into hidden representation
+    def first_layer_action(direction: bases.BasisDirection) -> bases.VectorInBasis:
+        hidden_vec = hidden_space.null_vector()
+        if direction == input1_basis_direction:
+            hidden_vec += hidden_direction
+        elif direction == input2_basis_direction:
+            hidden_vec += hidden_direction
+        return hidden_vec
+    
+    first_layer = vectorspace_fns.Linear.from_action(
+        input_space, hidden_space, first_layer_action
+    )
+    
+    # Second layer action: computes linear combination and writes to output
+    def second_layer_action(direction: bases.BasisDirection) -> bases.VectorInBasis:
+        if direction == hidden_direction:
+            return (input1_factor + input2_factor) * out_vec
+        return hidden_space.null_vector()
+    
+    # Actually, we need to handle each input separately for the linear combination
+    # Let me reconsider: we need to compute a*x + b*y, so we need to track both separately
+    # in the hidden layer
+    
+    # Redo with proper handling: we need 2 hidden dimensions to track both inputs
+    hidden_direction1 = bases.BasisDirection(hidden_name, (0,))
+    hidden_direction2 = bases.BasisDirection(hidden_name, (1,))
+    hidden_space = bases.VectorSpaceWithBasis([hidden_direction1, hidden_direction2])
+    
+    # First layer action: extracts input values into hidden representation
+    def first_layer_action(direction: bases.BasisDirection) -> bases.VectorInBasis:
+        hidden_vec = hidden_space.null_vector()
+        if direction == input1_basis_direction:
+            hidden_vec += hidden_direction1
+        elif direction == input2_basis_direction:
+            hidden_vec += hidden_direction2
+        return hidden_vec
+    
+    first_layer = vectorspace_fns.Linear.from_action(
+        input_space, hidden_space, first_layer_action
+    )
+    
+    # Second layer action: computes linear combination and writes to output
+    def second_layer_action(direction: bases.BasisDirection) -> bases.VectorInBasis:
+        if direction == hidden_direction1:
+            return input1_factor * out_vec
+        elif direction == hidden_direction2:
+            return input2_factor * out_vec
+        return hidden_space.null_vector()
+    
+    second_layer = vectorspace_fns.Linear.from_action(
+        hidden_space, output_space, second_layer_action
+    )
+    
+    return transformers.MLP(first_layer, second_layer)
