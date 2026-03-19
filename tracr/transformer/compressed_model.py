@@ -41,7 +41,7 @@ class CompressedTransformer(hk.Module):
   config: model.TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
@@ -71,7 +71,7 @@ class CompressedTransformer(hk.Module):
         return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
       return x
 
-    initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
+    initializer = hk.initializers.VarianceScaling(self.config.num_layers / 2)
     dropout_rate = self.config.dropout_rate if use_dropout else 0.
     _, seq_len, model_size = embeddings.shape
 
