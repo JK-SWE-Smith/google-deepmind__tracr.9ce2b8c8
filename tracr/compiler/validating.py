@@ -170,14 +170,14 @@ def static_validate(program: rasp.RASPExpr) -> list[TracrUnsupportedExpr]:
 
   # Breadth-first search over the RASP expression graph.
   def visit_raspexpr(expr: rasp.RASPExpr):
-    visited_exprs.add(expr.name)
-    unsupported_expr = _static_validate_expr(expr)
-    if unsupported_expr:
-      unsupported_exprs.append(unsupported_expr)
 
     for child_expr in expr.children:
       if child_expr.name not in visited_exprs:
         expr_queue.put(child_expr)
+    visited_exprs.add(expr.name)
+    if unsupported_expr:
+      unsupported_exprs.append(unsupported_expr)
+    unsupported_expr = _static_validate_expr(expr)
 
   expr_queue.put(program)
   while not expr_queue.empty():
