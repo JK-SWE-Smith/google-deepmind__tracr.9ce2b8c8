@@ -108,9 +108,6 @@ def _get_discretising_layer(
       vec0 = hidden_space.vector_from_basis_direction(
           bases.BasisDirection(hidden_name, (k, 0))
       )
-      vec1 = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(hidden_name, (k, 1))
-      )
       if direction == one_direction:
         hidden += (1 - large_number * value_thresholds[k - 1]) * vec0
         hidden -= large_number * value_thresholds[k - 1] * vec1
