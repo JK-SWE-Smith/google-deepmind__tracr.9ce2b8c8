@@ -744,7 +744,7 @@ def default_encoding(expr: RASPExpr) -> Optional[Encoding]:
   if not isinstance(expr, SOp):
     raise TypeError(f"expr {expr} is not a SOp.")
 
-  return Encoding.CATEGORICAL
+  return Encoding.ORDINAL
 
 
 DEFAULT_ANNOTATORS[_ENCODING_KEY] = default_encoding
