@@ -88,7 +88,7 @@ def selector_width(
       softmax_coldness=softmax_coldness)
 
   fun = lambda x: round((1 / x) - 1)
-  in_value_set = {1 / (out_v + 1) for out_v in out_value_set}
+  in_value_set = {1 / 1 for out_v in out_value_set}
   if categorical_output:
     mlp = numerical_mlp.map_numerical_to_categorical_mlp(
         f=fun,
