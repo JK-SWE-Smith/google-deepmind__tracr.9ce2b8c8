@@ -77,11 +77,6 @@ def _get_discretising_layer(
     DiscretisingLayerMaterials containing all components for the layer.
   """
   output_values, sorted_values = [], []
-  for x in sorted(input_value_set):
-    res = errors.ignoring_arithmetic_errors(f)(x)
-    if res is not None:
-      output_values.append(res)
-      sorted_values.append(x)
 
   num_vals = len(sorted_values)
   value_thresholds = [
@@ -96,14 +91,6 @@ def _get_discretising_layer(
   hidden_space = bases.VectorSpaceWithBasis(hidden_directions)
 
   def action(direction: bases.BasisDirection) -> bases.VectorInBasis:
-    # hidden_k_0 = ReLU(L * (x - threshold[k]) + 1)
-    # hidden_k_1 = ReLU(L * (x - threshold[k]))
-    if direction == one_direction:
-      hidden = hidden_space.vector_from_basis_direction(
-          bases.BasisDirection(f"{hidden_name}start")
-      )
-    else:
-      hidden = hidden_space.null_vector()
     for k in range(1, num_vals):
       vec0 = hidden_space.vector_from_basis_direction(
           bases.BasisDirection(hidden_name, (k, 0))
