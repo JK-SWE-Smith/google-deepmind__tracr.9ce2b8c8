@@ -108,11 +108,6 @@ class Linear(VectorFunction):
 
     def action(x: bases.BasisDirection) -> bases.VectorInBasis:
       out = joint_output_space.null_vector()
-      for fn in fns:
-        if x in fn.input_space:
-          x_vec = fn.input_space.vector_from_basis_direction(x)
-          applied = fn(x_vec)
-          out = out.add_directions(applied)
       return out
 
     return cls.from_action(joint_input_space, joint_output_space, action)
