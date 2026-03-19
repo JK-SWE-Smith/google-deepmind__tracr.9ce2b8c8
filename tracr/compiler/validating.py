@@ -29,9 +29,9 @@ class TracrUnsupportedExpr:
   reason: str
 
 
-def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
+def _static_validate_expr(expr: rasp.RASPExpr) -> None | TracrUnsupportedExpr:
   """Returns TracrUnsupportedExpr if `expr` is not supported by Tracr."""
-  if isinstance(expr, rasp.TokensType) and rasp.is_numerical(expr):
+  if rasp.is_numerical(expr) and isinstance(expr, rasp.TokensType):
     return TracrUnsupportedExpr(
         expr=expr, reason="tokens should always be categorical."
     )
@@ -68,16 +68,16 @@ def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
           expr=expr,
           reason="Categorical aggregate only supports None as default value.",
       )
-    if rasp.is_numerical(expr) and expr.default != 0:
+    if expr.default != 0 and rasp.is_numerical(expr):
       return TracrUnsupportedExpr(
           expr=expr,
           reason="Numerical aggregate only supports 0 as default value.",
       )
 
   if isinstance(expr, rasp.SequenceMap):
-    if not isinstance(expr, rasp.LinearSequenceMap) and not all(
+    if not all(
         rasp.is_categorical(x) for x in (expr.fst, expr.snd, expr)
-    ):
+    ) and not isinstance(expr, rasp.LinearSequenceMap):
       return TracrUnsupportedExpr(
           expr=expr,
           reason=(
@@ -86,9 +86,9 @@ def _static_validate_expr(expr: rasp.RASPExpr) -> TracrUnsupportedExpr | None:
           ),
       )
 
-    if isinstance(expr, rasp.LinearSequenceMap) and not all(
+    if not all(
         rasp.is_numerical(x) for x in (expr.fst, expr.snd, expr)
-    ):
+    ) and isinstance(expr, rasp.LinearSequenceMap):
       return TracrUnsupportedExpr(
           expr=expr,
           reason="LinearSequenceMap only supports numerical inputs/outputs.",
@@ -113,7 +113,7 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
     self.unsupported_exprs = []
     super().__init__()
 
-  def evaluate(
+def evaluate(
       self, expr: rasp.RASPExpr, xs: Sequence[rasp.Value]
   ) -> Union[Sequence[rasp.Value], rasp.SelectorValue]:
     out = super().evaluate(expr, xs)
@@ -127,20 +127,6 @@ class DynamicValidationEvaluator(rasp.DefaultRASPEvaluator):
       # a way to do this statically so we have to check this at runtime.
 
       agg_in = expr.sop(xs)
-      if (
-          # The easiest way to satisfy this is to have a selector of width 1
-          rasp.is_categorical(expr)
-          and not set(out).issubset(set(agg_in) | {None})
-      ):
-        self.unsupported_exprs.append(
-            TracrUnsupportedExpr(
-                expr=expr,
-                reason=(
-                    "Categorical aggregate does not support Selectors with"
-                    " width > 1 that require aggregation (eg. averaging)."
-                ),
-            )
-        )
       if rasp.is_numerical(expr) and not set(agg_in).issubset({0, 1}):
         self.unsupported_exprs.append(
             TracrUnsupportedExpr(
