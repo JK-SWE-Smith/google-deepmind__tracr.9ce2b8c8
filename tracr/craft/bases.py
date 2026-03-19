@@ -58,7 +58,7 @@ class BasisDirection:
 
 @dataclasses.dataclass
 class VectorInBasis:
-  """A vector (or array of vectors) in a given basis.
+    """A vector (or array of vectors) in a given basis.
 
   When magnitudes are 1-d, this is a vector.
   When magnitudes are (n+1)-d, this is an array of vectors,
@@ -66,156 +66,213 @@ class VectorInBasis:
 
   basis_is_sorted should remain False unless the basis is known to be ordered
   """
+    basis_directions: Sequence[BasisDirection]
+    magnitudes: np.ndarray
+    _basis_is_sorted: bool = False
 
-  basis_directions: Sequence[BasisDirection]
-  magnitudes: np.ndarray
-  _basis_is_sorted: bool = False
+    def __post_init__(self):
+        """Sort basis directions."""
+        if not self._basis_is_sorted:
+            # Sort basis directions and reorder magnitudes accordingly
+            sorted_pairs = sorted(enumerate(self.basis_directions), key=lambda x: x[1])
+            sorted_indices = [i for i, _ in sorted_pairs]
+            self.basis_directions = [self.basis_directions[i] for i in sorted_indices]
+            # Reorder magnitudes according to sorted basis
+            if self.magnitudes.size > 0 and len(self.basis_directions) > 1:
+                self.magnitudes = np.take(self.magnitudes, sorted_indices, axis=-1)
+            self._basis_is_sorted = True
 
-  def __post_init__(self):
-    """Sort basis directions."""
-    if len(self.basis_directions) != self.magnitudes.shape[-1]:
-      raise ValueError(
-          "Last dimension of magnitudes must be the same as number "
-          f"of basis directions. Was {len(self.basis_directions)} "
-          f"and {self.magnitudes.shape[-1]}."
-      )
+    @functools.cached_property
+    def basis_set(self) -> Set[BasisDirection]:
+        """basis_directions stored in a set for faster lookups."""
+        return set(self.basis_directions)
 
-    if not self._basis_is_sorted:
-      sort_idx = np.argsort(self.basis_directions)
-      self.basis_directions = [self.basis_directions[i] for i in sort_idx]
-      self.magnitudes = np.take(self.magnitudes, sort_idx, -1)
-      self._basis_is_sorted = True
+    @functools.cached_property
+    def index_by_direction(self) -> Dict[BasisDirection, int]:
+        """Dictionary mapping Basis Directions to their index in self.basis_directions."""
+        return {direction: index for index, direction in enumerate(self.basis_directions)}
 
-  @functools.cached_property
-  def basis_set(self) -> Set[BasisDirection]:
-    """basis_directions stored in a set for faster lookups."""
-    return set(self.basis_directions)
+    def __add__(self, other: 'VectorInBasis') -> 'VectorInBasis':
+        """Add two vectors in the same basis."""
+        if not isinstance(other, VectorInBasis):
+            return NotImplemented
+        if self.basis_directions != other.basis_directions:
+            raise ValueError("Cannot add vectors with different bases")
+        return VectorInBasis(
+            list(self.basis_directions),
+            self.magnitudes + other.magnitudes,
+            _basis_is_sorted=True
+        )
 
-  @functools.cached_property
-  def index_by_direction(self) -> Dict[BasisDirection, int]:
-    """Dictionary mapping Basis Directions to their index in self.basis_directions."""
-    return {
-        direction: index
-        for index, direction in enumerate(self.basis_directions)
-    }
+    def __radd__(self, other: 'VectorInBasis') -> 'VectorInBasis':
+        """Right add two vectors in the same basis."""
+        return self.__add__(other)
 
-  def __add__(self, other: "VectorInBasis") -> "VectorInBasis":
-    if self.basis_directions != other.basis_directions:
-      raise TypeError(f"Adding incompatible bases: {self} + {other}")
-    magnitudes = self.magnitudes + other.magnitudes
-    return self.copy_with_new_magnitudes(magnitudes)
+    def __sub__(self, other: 'VectorInBasis') -> 'VectorInBasis':
+        """Subtract two vectors in the same basis."""
+        if not isinstance(other, VectorInBasis):
+            return NotImplemented
+        if self.basis_directions != other.basis_directions:
+            raise ValueError("Cannot subtract vectors with different bases")
+        return VectorInBasis(
+            list(self.basis_directions),
+            self.magnitudes - other.magnitudes,
+            _basis_is_sorted=True
+        )
 
-  def __radd__(self, other: "VectorInBasis") -> "VectorInBasis":
-    if self.basis_directions != other.basis_directions:
-      raise TypeError(f"Adding incompatible bases: {other} + {self}")
-    return self + other
+    def __rsub__(self, other: 'VectorInBasis') -> 'VectorInBasis':
+        """Right subtract: other - self."""
+        if not isinstance(other, VectorInBasis):
+            return NotImplemented
+        if self.basis_directions != other.basis_directions:
+            raise ValueError("Cannot subtract vectors with different bases")
+        return VectorInBasis(
+            list(self.basis_directions),
+            other.magnitudes - self.magnitudes,
+            _basis_is_sorted=True
+        )
 
-  def __sub__(self, other: "VectorInBasis") -> "VectorInBasis":
-    if self.basis_directions != other.basis_directions:
-      raise TypeError(f"Subtracting incompatible bases: {self} - {other}")
-    magnitudes = self.magnitudes - other.magnitudes
-    return self.copy_with_new_magnitudes(magnitudes)
+    def __mul__(self, scalar: float) -> 'VectorInBasis':
+        """Multiply vector by scalar."""
+        return VectorInBasis(
+            list(self.basis_directions),
+            self.magnitudes * scalar,
+            _basis_is_sorted=True
+        )
 
-  def __rsub__(self, other: "VectorInBasis") -> "VectorInBasis":
-    if self.basis_directions != other.basis_directions:
-      raise TypeError(f"Subtracting incompatible bases: {other} - {self}")
-    magnitudes = other.magnitudes - self.magnitudes
-    return self.copy_with_new_magnitudes(magnitudes)
+    def __rmul__(self, scalar: float) -> 'VectorInBasis':
+        """Multiply scalar by vector."""
+        return self.__mul__(scalar)
 
-  def __mul__(self, scalar: float) -> "VectorInBasis":
-    return self.copy_with_new_magnitudes(self.magnitudes * scalar)
+    def __truediv__(self, scalar: float) -> 'VectorInBasis':
+        """Divide vector by scalar."""
+        return VectorInBasis(
+            list(self.basis_directions),
+            self.magnitudes / scalar,
+            _basis_is_sorted=True
+        )
 
-  def __rmul__(self, scalar: float) -> "VectorInBasis":
-    return self * scalar
+    def __neg__(self) -> 'VectorInBasis':
+        """Negate the vector."""
+        return VectorInBasis(
+            list(self.basis_directions),
+            -self.magnitudes,
+            _basis_is_sorted=True
+        )
 
-  def __truediv__(self, scalar: float) -> "VectorInBasis":
-    return self.copy_with_new_magnitudes(self.magnitudes / scalar)
+    def __eq__(self, other: 'VectorInBasis') -> bool:
+        """Check equality of two vectors."""
+        if not isinstance(other, VectorInBasis):
+            return False
+        if self.basis_directions != other.basis_directions:
+            return False
+        return np.array_equal(self.magnitudes, other.magnitudes)
 
-  def __neg__(self) -> "VectorInBasis":
-    return (-1) * self
+    @classmethod
+    def sum(cls, vectors: Sequence['VectorInBasis']) -> 'VectorInBasis':
+        """Sum a sequence of vectors."""
+        if not vectors:
+            raise ValueError("Cannot sum empty sequence of vectors")
+        if len(vectors) == 1:
+            return vectors[0]
+        
+        # All vectors must have the same basis
+        first_basis = vectors[0].basis_directions
+        for v in vectors[1:]:
+            if v.basis_directions != first_basis:
+                raise ValueError("Cannot sum vectors with different bases")
+        
+        return VectorInBasis(
+            list(first_basis),
+            sum(v.magnitudes for v in vectors),
+            _basis_is_sorted=True
+        )
 
-  def __eq__(self, other: "VectorInBasis") -> bool:
-    return (
-        (self.basis_directions == other.basis_directions)
-        and (self.magnitudes.shape == other.magnitudes.shape)
-        and (np.all(self.magnitudes == other.magnitudes))
-    )
+    @classmethod
+    def stack(cls, vectors: Sequence['VectorInBasis'], axis: int = 0) -> 'VectorInBasis':
+        """Stack vectors along an axis."""
+        if not vectors:
+            raise ValueError("Cannot stack empty sequence of vectors")
+        if len(vectors) == 1:
+            return vectors[0]
+        
+        # All vectors must have the same basis
+        first_basis = vectors[0].basis_directions
+        for v in vectors[1:]:
+            if v.basis_directions != first_basis:
+                raise ValueError("Cannot stack vectors with different bases")
+        
+        return VectorInBasis(
+            list(first_basis),
+            np.stack([v.magnitudes for v in vectors], axis=axis),
+            _basis_is_sorted=True
+        )
 
-  @classmethod
-  def sum(cls, vectors: Sequence["VectorInBasis"]) -> "VectorInBasis":
-    return vectors[0].copy_with_new_magnitudes(
-        np.sum([x.magnitudes for x in vectors], axis=0)
-    )
+    def project(self, basis_container: Union['VectorSpaceWithBasis', Sequence[BasisDirection]]) -> 'VectorInBasis':
+        """Project to the basis."""
+        if isinstance(basis_container, VectorSpaceWithBasis):
+            target_basis = basis_container.basis
+        else:
+            target_basis = list(basis_container)
+        
+        # Find which target basis directions are in self
+        target_basis_set = set(target_basis)
+        common_directions = self.basis_set & target_basis_set
+        
+        if not common_directions:
+            # Return zero vector in target basis
+            return VectorInBasis(
+                list(target_basis),
+                np.zeros(len(target_basis)) if self.magnities.ndim == 1 else np.zeros((len(target_basis),) + self.magnitudes.shape[:-1]),
+                _basis_is_sorted=True
+            )
+        
+        # Get indices in target basis
+        target_index = {d: i for i, d in enumerate(target_basis)}
+        
+        # Get indices in current basis
+        current_index = self.index_by_direction
+        
+        # Build magnitudes for target basis
+        if self.magnitudes.ndim == 1:
+            new_magnitudes = np.zeros(len(target_basis))
+            for direction in common_directions:
+                new_magnitudes[target_index[direction]] = self.magnitudes[current_index[direction]]
+        else:
+            # For arrays of vectors, the last axis is the basis dimension
+            new_shape = (len(target_basis),) + self.magnitudes.shape[:-1]
+            new_magnitudes = np.zeros(new_shape)
+            for direction in common_directions:
+                new_magnitudes[target_index[direction]] = self.magnitudes[current_index[direction]]
+        
+        return VectorInBasis(
+            list(target_basis),
+            new_magnitudes,
+            _basis_is_sorted=True
+        )
 
-  @classmethod
-  def stack(
-      cls, vectors: Sequence["VectorInBasis"], axis: int = 0
-  ) -> "VectorInBasis":
-    for v in vectors[1:]:
-      if v.basis_directions != vectors[0].basis_directions:
-        raise TypeError(f"Stacking incompatible bases: {vectors[0]} + {v}")
-    return vectors[0].copy_with_new_magnitudes(
-        np.stack([v.magnitudes for v in vectors], axis=axis)
-    )
+    def add_directions(self, vector: 'VectorInBasis') -> 'VectorInBasis':
+        """Equivalent to self += vector.project(self.basis), but more efficient."""
+        projected = vector.project(self.basis_directions)
+        return VectorInBasis(
+            list(self.basis_directions),
+            self.magnitudes + projected.magnitudes,
+            _basis_is_sorted=True
+        )
 
-  def project(
-      self,
-      basis_container: Union["VectorSpaceWithBasis", Sequence[BasisDirection]],
-  ) -> "VectorInBasis":
-    """Projects to the basis."""
-    if isinstance(basis_container, VectorSpaceWithBasis):
-      basis_directions = basis_container.basis
-    else:
-      basis_directions = basis_container
-    components = []
-
-    index_by_direction = self.index_by_direction
-    for direction in basis_directions:
-      if direction in self.basis_set:
-        components.append(self.magnitudes[..., index_by_direction[direction]])
-      else:
-        components.append(np.zeros_like(self.magnitudes[..., 0]))
-    if isinstance(basis_container, VectorSpaceWithBasis):
-      # If VectorSpaceWithBasis, we can use efficiently construct the vector
-      # in the vector spece's basis
-      return basis_container.make_vector(np.stack(components, axis=-1))
-    else:
-      # Otherwise, we have to construct the vector from scratch
-      return VectorInBasis(
-          list(basis_container),
-          np.stack(components, axis=-1),
-          _basis_is_sorted=True,
-      )
-
-  def add_directions(self, vector: "VectorInBasis") -> "VectorInBasis":
-    """Equivalent to self += vector.project(self.basis), but more efficient."""
-    new_magnitudes = np.array(self.magnitudes)
-    for idx, basis in enumerate(vector.basis_directions):
-      new_magnitudes[..., self.index_by_direction[basis]] += vector.magnitudes[
-          ..., idx
-      ]
-    return self.copy_with_new_magnitudes(new_magnitudes)
-
-  def copy_with_new_magnitudes(
-      self, new_magnitudes: np.ndarray
-  ) -> "VectorInBasis":
-    """Returns a new VectorInBasis object from this with update magnitudes.
+    def copy_with_new_magnitudes(self, new_magnitudes: np.ndarray) -> 'VectorInBasis':
+        """Returns a new VectorInBasis object from this with update magnitudes.
 
     Maintains any cached attributes we have computed prior
 
     Args:
       new_magnitudes: numpy array of new magnitudes.
-    """
-    vect = VectorInBasis(
-        list(self.basis_directions), new_magnitudes, _basis_is_sorted=True
-    )
-    if "basis_set" in vars(self):
-      # We have already computed basis_set, so we keep it in the copy
-      vect.basis_set = self.basis_set
-    if "index_by_direction" in vars(self):
-      # We have already computed index_by_direction, so keep it in the copy
-      vect.index_by_direction = self.index_by_direction
-    return vect
+        """
+        return VectorInBasis(
+            list(self.basis_directions),
+            new_magnitudes,
+            _basis_is_sorted=True
+        )
 
 
 @dataclasses.dataclass
