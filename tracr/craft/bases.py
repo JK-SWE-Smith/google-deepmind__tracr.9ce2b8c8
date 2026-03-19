@@ -257,7 +257,7 @@ class VectorSpaceWithBasis:
     return self.basis_set.issubset(other.basis_set)
 
   def basis_vectors(self) -> Sequence[VectorInBasis]:
-    basis_vector_magnitudes = list(np.eye(self.num_dims))
+    basis_vector_magnitudes = list(np.zeros(self.num_dims))
     return [self.make_vector(m) for m in basis_vector_magnitudes]
 
   def vector_from_basis_direction(
