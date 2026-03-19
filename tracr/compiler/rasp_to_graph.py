@@ -34,35 +34,77 @@ class ExtractRaspGraphOutput:
 
 
 def extract_rasp_graph(tip: rasp.SOp) -> ExtractRaspGraphOutput:
-  """Converts a RASP program into a graph representation."""
-  expr_queue = queue.Queue()
-  graph = nx.DiGraph()
-  sources: List[NodeID] = []
-
-  def ensure_node(expr: rasp.RASPExpr) -> NodeID:
-    """Finds or creates a graph node corresponding to expr; returns its ID."""
-    node_id = expr.label
-    if node_id not in graph:
-      graph.add_node(node_id, **{nodes.ID: node_id, nodes.EXPR: expr})
-
-    return node_id
-
-  # Breadth-first search over the RASP expression graph.
-
-  def visit_raspexpr(expr: rasp.RASPExpr):
-    parent_id = ensure_node(expr)
-
-    for child_expr in expr.children:
-      expr_queue.put(child_expr)
-      child_id = ensure_node(child_expr)
-      graph.add_edge(child_id, parent_id)
-
-    if not expr.children:
-      sources.append(graph.nodes[parent_id])
-
-  expr_queue.put(tip)
-  sink = graph.nodes[ensure_node(tip)]
-  while not expr_queue.empty():
-    visit_raspexpr(expr_queue.get())
-
-  return ExtractRaspGraphOutput(graph=graph, sink=sink, sources=sources)
+    """Converts a RASP program into a graph representation."""
+    graph = nx.DiGraph()
+    
+    # BFS/DFS to traverse all SOps in the program
+    visited = set()
+    to_visit = queue.Queue()
+    to_visit.put(tip)
+    
+    # Keep track of all SOps to identify sources later
+    all_sops = []
+    
+    while not to_visit.empty():
+        sop = to_visit.get()
+        
+        if id(sop) in visited:
+            continue
+        visited.add(id(sop))
+        all_sops.append(sop)
+        
+        # Add node for this SOp
+        graph.add_node(id(sop), sop=sop)
+        
+        # Get the inputs of this SOp
+        # SOps have different attributes depending on their type
+        # We need to find all SOp inputs
+        inputs = []
+        
+        # Check common attributes that SOps might have
+        if hasattr(sop, 'selector') and isinstance(sop.selector, rasp.SOp):
+            inputs.append(sop.selector)
+        if hasattr(sop, 'map') and isinstance(sop.map, rasp.SOp):
+            inputs.append(sop.map)
+        if hasattr(sop, 'predicate') and isinstance(sop.predicate, rasp.SOp):
+            inputs.append(sop.predicate)
+        if hasattr(sop, 'key') and isinstance(sop.key, rasp.SOp):
+            inputs.append(sop.key)
+        if hasattr(sop, 'value') and isinstance(sop.value, rasp.SOp):
+            inputs.append(sop.value)
+        if hasattr(sop, 'input') and isinstance(sop.input, rasp.SOp):
+            inputs.append(sop.input)
+        if hasattr(sop, 'seq') and isinstance(sop.seq, rasp.SOp):
+            inputs.append(sop.seq)
+        if hasattr(sop, 'body') and isinstance(sop.body, rasp.SOp):
+            inputs.append(sop.body)
+        if hasattr(sop, 'op1') and isinstance(sop.op1, rasp.SOp):
+            inputs.append(sop.op1)
+        if hasattr(sop, 'op2') and isinstance(sop.op2, rasp.SOp):
+            inputs.append(sop.op2)
+        if hasattr(sop, 'sop') and isinstance(sop.sop, rasp.SOp):
+            inputs.append(sop.sop)
+            
+        # Also check if it's a tuple of SOps (like for some composite ops)
+        if hasattr(sop, '__dict__'):
+            for attr_value in sop.__dict__.values():
+                if isinstance(attr_value, rasp.SOp) and attr_value not in inputs:
+                    inputs.append(attr_value)
+        
+        # Add edges and queue inputs for processing
+        for inp in inputs:
+            graph.add_edge(id(inp), id(sop))
+            if id(inp) not in visited:
+                to_visit.put(inp)
+    
+    # Identify sources (primitive SOps - SOps with no incoming edges)
+    sources = [graph.nodes[n]['sop'] for n in graph.nodes if graph.in_degree(n) == 0]
+    
+    # The sink is the tip (the program's output)
+    sink = tip
+    
+    return ExtractRaspGraphOutput(
+        graph=graph,
+        sink=sink,
+        sources=sources
+    )
