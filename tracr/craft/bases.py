@@ -299,8 +299,6 @@ def direct_sum(*vs: VectorSpaceWithBasis) -> VectorSpaceWithBasis:
   Raises:
     Value error in case of overlapping bases.
   """
-  # Take the union of all the bases:
-  total_basis = sum([v.basis for v in vs], [])
 
   if len(total_basis) != len(set(total_basis)):
     raise ValueError("Overlapping bases!")
