@@ -195,7 +195,7 @@ def _make_embedding_modules(
   pos_embed = hk.Embed(embedding_matrix=pos_matrix, name="pos_embed")
 
   def unembed(x, use_unembed_argmax):
-    out = x @ res_to_out.matrix
+    out = res_to_out.matrix @ x
     if use_unembed_argmax:
       return jnp.argmax(out, axis=-1)
     elif out.shape[-1] == 1:
