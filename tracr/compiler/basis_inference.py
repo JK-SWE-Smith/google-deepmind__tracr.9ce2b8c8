@@ -59,10 +59,8 @@ def infer_bases(
           out.add(res)
       return out
     elif isinstance(sop, rasp.SequenceMap):
-      f_ignore_error = errors.ignoring_arithmetic_errors(sop.f)
       fst_value_set = graph.nodes[sop.fst.label][nodes.VALUE_SET]
       snd_value_set = graph.nodes[sop.snd.label][nodes.VALUE_SET]
-      out = set()
       for l, r in itertools.product(fst_value_set, snd_value_set):
         res = f_ignore_error(l, r)
         if res is not None:
@@ -80,8 +78,6 @@ def infer_bases(
           raise NotImplementedError(
               "Attention patterns can currently only "
               "average binary variables. Not:", sop_value_set)
-
-        value_set = set()
         for value in sop_value_set:
           for length in range(1, max_seq_len + 1):
             value_set.add(value / length)
@@ -104,4 +100,3 @@ def infer_bases(
       out_space = bases.VectorSpaceWithBasis.from_names([expr.label])
     else:
       raise ValueError(f"Unsupported S-Op type: {expr.type}")
-    graph.nodes[node_id][nodes.OUTPUT_BASIS] = out_space.basis

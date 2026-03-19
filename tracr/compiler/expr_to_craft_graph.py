@@ -42,17 +42,42 @@ def _transform_fun_to_basis_fun(
 
 
 def _check_selector_expression(expr, graph):
-  """Check graph structure and encodings for an aggregate or selector width."""
-  sel_expr = expr.selector
+    """Check graph structure and encodings for an aggregate or selector width."""
+    # Extract selector from expression
+    if isinstance(expr, rasp.Aggregate):
+        sel_expr = expr.selector
+    elif isinstance(expr, rasp.SelectorWidth):
+        sel_expr = expr.selector
+    else:
+        raise TypeError(f"Expected Aggregate or SelectorWidth, got {type(expr)}")
 
-  # Check graph structure
-  assert sel_expr.label in graph.predecessors(expr.label)
-  assert sel_expr.keys.label in graph.predecessors(sel_expr.label)
-  assert sel_expr.queries.label in graph.predecessors(sel_expr.label)
+    if not isinstance(sel_expr, rasp.Select):
+        raise TypeError("Compiling composite Selectors is not supported. "
+                        f"Got a {sel_expr}.")
 
-  if (not rasp.is_categorical(sel_expr.queries) or
-      not rasp.is_categorical(sel_expr.keys)):
-    raise NotImplementedError("Selector keys and queries must be categorical.")
+    # Get the nodes for queries and keys
+    queries = graph.nodes[sel_expr.queries.label]
+    keys = graph.nodes[sel_expr.keys.label]
+
+    # Check graph structure: queries and keys should be predecessors
+    if sel_expr.queries.label not in graph.predecessors(expr.label):
+        raise ValueError(
+            f"Queries node {sel_expr.queries.label} is not a predecessor "
+            f"of node {expr.label}")
+    if sel_expr.keys.label not in graph.predecessors(expr.label):
+        raise ValueError(
+            f"Keys node {sel_expr.keys.label} is not a predecessor "
+            f"of node {expr.label}")
+
+    # Check encoding compatibility between queries and keys
+    queries_encoding = rasp.get_encoding(sel_expr.queries)
+    keys_encoding = rasp.get_encoding(sel_expr.keys)
+
+    if queries_encoding != keys_encoding:
+        raise NotImplementedError(
+            f"Selector queries and keys must have the same encoding. "
+            f"Got queries encoding: {queries_encoding}, "
+            f"keys encoding: {keys_encoding}.")
 
 
 def add_craft_components_to_rasp_graph(
