@@ -70,13 +70,15 @@ class Transformer(hk.Module):
   config: TransformerConfig
   name: Optional[str] = None
 
-  def __call__(
+def __call__(
       self,
       embeddings: jax.Array,  # [B, T, D]
       mask: jax.Array,  # [B, T]
       *,
       use_dropout: bool = True,
   ) -> TransformerOutput:
+    mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
+    dropout_rate = self.config.dropout_rate if use_dropout else 0.
     """Transforms input embedding sequences to output embedding sequences."""
 
     def layer_norm(x: jax.Array) -> jax.Array:
@@ -85,27 +87,16 @@ class Transformer(hk.Module):
         return hk.LayerNorm(axis=-1, create_scale=True, create_offset=True)(x)
       return x
 
-    initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
-    dropout_rate = self.config.dropout_rate if use_dropout else 0.
-    _, seq_len, model_size = embeddings.shape
+    return TransformerOutput(
+        residuals=collected["residuals"],
+        layer_outputs=collected["layer_outputs"],
+        attn_logits=collected["attn_logits"],
+        output=layer_norm(residual),
+        input_embeddings=embeddings,
+    )
 
     # Compute causal mask for autoregressive sequence modelling.
     mask = mask[:, None, None, :]  # [B, H=1, T'=1, T]
-    mask = mask.repeat(seq_len, axis=2)  # [B, H=1, T, T]
-
-    if self.config.causal:
-      causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
-      causal_mask = np.tril(causal_mask)
-      mask = mask * causal_mask  # [B, H=1, T, T]
-
-    # Set up activation collection.
-    collected = collections.defaultdict(list)
-
-    def collect(**kwargs):
-      for k, v in kwargs.items():
-        collected[k].append(v)
-
-    residual = embeddings
     for layer in range(self.config.num_layers):
       with hk.experimental.name_scope(f"layer_{layer}"):
         # First the attention block.
@@ -143,13 +134,22 @@ class Transformer(hk.Module):
 
         collect(residuals=residual, layer_outputs=dense_out)
 
-    return TransformerOutput(
-        residuals=collected["residuals"],
-        layer_outputs=collected["layer_outputs"],
-        attn_logits=collected["attn_logits"],
-        output=layer_norm(residual),
-        input_embeddings=embeddings,
-    )
+    # Set up activation collection.
+    collected = collections.defaultdict(list)
+    _, seq_len, model_size = embeddings.shape
+
+    if self.config.causal:
+      causal_mask = np.ones((1, 1, seq_len, seq_len))  # [B=1, H=1, T, T]
+      causal_mask = np.tril(causal_mask)
+      mask = mask * causal_mask  # [B, H=1, T, T]
+
+    initializer = hk.initializers.VarianceScaling(2 / self.config.num_layers)
+
+    def collect(**kwargs):
+      for k, v in kwargs.items():
+        collected[k].append(v)
+
+    residual = embeddings
 
 
 @chex.dataclass
