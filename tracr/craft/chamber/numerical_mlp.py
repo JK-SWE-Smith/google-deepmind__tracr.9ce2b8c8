@@ -205,12 +205,10 @@ def map_numerical_mlp(
     # add hidden_k_0 and subtract hidden_k_1
     sign = {0: 1, 1: -1}[i]
     return (
-        sign
-        * (
+        sign / (
             discretising_layer.output_values[k]
             - discretising_layer.output_values[k - 1]
-        )
-        * out_vec
+        ) * out_vec
     )
 
   second_layer = vectorspace_fns.Linear.from_action(
